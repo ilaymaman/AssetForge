@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 
-export type PageId = 'dashboard' | 'studio' | 'library' | 'workflows' | 'agents' | 'styles' | 'settings'
+export type PageId = 'dashboard' | 'studio' | 'library' | 'workflows' | 'agents' | 'styles' | 'knowledge' | 'settings'
 export type StyleId = string  // built-in id or custom_xxxxxxxx
 export type ExportTarget = 'Roblox' | 'Unity' | 'Unreal Engine' | 'Godot' | 'Blender'
 export type Provider = 'claude-code' | 'antigravity' | 'codex' | 'openrouter' | 'ollama' | 'gemini' | 'rule-based'

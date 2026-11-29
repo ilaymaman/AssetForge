@@ -104,6 +104,17 @@ MIGRATIONS: list[tuple[int, str]] = [
         """,
     ),
     (
+        7,
+        """
+        CREATE TABLE IF NOT EXISTS knowledge (
+            id TEXT PRIMARY KEY, scope TEXT NOT NULL, type TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL,
+            tags TEXT NOT NULL DEFAULT '[]', categories TEXT NOT NULL DEFAULT '[]', styles TEXT NOT NULL DEFAULT '[]',
+            status TEXT NOT NULL DEFAULT 'active', source TEXT NOT NULL DEFAULT 'user', version INTEGER NOT NULL DEFAULT 1,
+            meta TEXT NOT NULL DEFAULT '{}', created_at REAL NOT NULL, updated_at REAL NOT NULL
+        );
+        """,
+    ),
+    (
         6,
         """
         CREATE TABLE IF NOT EXISTS workflows (

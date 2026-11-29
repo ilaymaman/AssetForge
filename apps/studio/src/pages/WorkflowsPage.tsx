@@ -310,6 +310,14 @@ export function WorkflowsPage() {
     setCurrent((c) => c ?? d[0]?.id ?? null)
   }, [])
   useEffect(() => { if (status === 'online') load().catch(() => {}) }, [status, load])
+  // refresh run history/validation when any job changes state (finished, waiting for approval, …)
+  const { jobs } = useEngine()
+  const jobSig = jobs.slice(0, 20).map((j) => `${j.id}:${j.status}`).join('|')
+  useEffect(() => {
+    if (status !== 'online') return
+    const t = setTimeout(() => { api<WorkflowDoc[]>('/workflows').then(setDocs).catch(() => {}) }, 300)
+    return () => clearTimeout(t)
+  }, [jobSig, status])
   const create = async (t?: Template) => {
     const d = await api<WorkflowDoc>('/workflows', { method: 'POST', body: JSON.stringify(t ? { name: t.name, description: t.description, graph: t.graph } : { name: 'New workflow', graph: { nodes: [{ id: 'prompt', type: 'prompt', params: { text: '', style: 'stylized' }, position: { x: 80, y: 120 } }], edges: [] } }) })
     setDocs((ds) => [d, ...ds]); setCurrent(d.id)

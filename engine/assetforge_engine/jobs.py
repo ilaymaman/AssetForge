@@ -259,7 +259,8 @@ class JobManager:
                 images = [out_dir / "renders" / f"{v}.png" for v in ("three_quarter", "front", "side", "top") if (out_dir / "renders" / f"{v}.png").exists()]
                 if not images:
                     images = [out_dir / "thumbnail.png"]
-                review = self._ai_step(job_id, stages, "review", lambda p: p.review(spec, report, images, work, self._cancel[job_id], log, tag=f"review_v{version}"),
+                review = self._ai_step(job_id, stages, "review", lambda p: p.review(spec, report, images, work, self._cancel[job_id], log, tag=f"review_v{version}",
+                                                                                 context=meta.get("review_knowledge")),
                                        review_pid, soft=True)
                 if review is None:
                     break

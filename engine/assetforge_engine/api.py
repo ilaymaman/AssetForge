@@ -86,6 +86,7 @@ class SettingsIn(BaseModel):
     blender_timeout_s: int | None = Field(default=None, ge=30, le=3600)
     render_device: str | None = Field(default=None, pattern="^(CPU|GPU)$")
     review_provider: str | None = Field(default=None, max_length=40)
+    obsidian_vault: str | None = Field(default=None, max_length=500)
 
 
 class ProviderConfigIn(BaseModel):
@@ -186,6 +187,16 @@ class ApprovalIn(BaseModel):
     note: str = Field(default="", max_length=500)
 
 
+class KnowledgeIn(BaseModel):
+    scope: str = Field(min_length=1, max_length=120)
+    type: str = Field(max_length=40)
+    title: str = Field(min_length=1, max_length=160)
+    body: str = Field(max_length=50000)
+    tags: list[str] = Field(default_factory=list, max_length=20)
+    categories: list[str] = Field(default_factory=list, max_length=20)
+    styles: list[str] = Field(default_factory=list, max_length=20)
+
+
 class RestoreIn(BaseModel):
     version: int = Field(ge=1)
 
@@ -230,6 +241,8 @@ def create_app(data: Path | None = None) -> FastAPI:
     styles = StyleLibrary(root)
     agents = AgentStore(db)
     skill_store = SkillStore(root)
+    from .knowledge import KnowledgeError, KnowledgeStore
+    kb = KnowledgeStore(db)
     jobs = JobManager(db, root, hub.publish, selected_blender, lambda: int(db.get_setting("blender_timeout_s", BLENDER_TIMEOUT_S)), planner_factory)
 
     @asynccontextmanager
@@ -237,7 +250,13 @@ def create_app(data: Path | None = None) -> FastAPI:
         hub.loop = asyncio.get_running_loop()
         jobs.start(workers=1)  # one Blender at a time: sized for modest GPUs (6 GB VRAM)
         import threading
-        threading.Thread(target=lambda: [prov_mod.describe(load_provider(pid)) for pid in prov_mod.PROVIDER_CLASSES], daemon=True).start()  # warm detection cache
+        def warm():
+            try:
+                for pid in prov_mod.PROVIDER_CLASSES:
+                    prov_mod.describe(load_provider(pid))
+            except Exception:  # noqa: BLE001 — best effort; the app may already be shutting down
+                pass
+        threading.Thread(target=warm, daemon=True).start()  # warm detection cache
         yield
         jobs.stop()
         db.close()
@@ -274,7 +293,8 @@ def create_app(data: Path | None = None) -> FastAPI:
     @app.get("/settings")
     def get_settings():
         return {"blender_path": db.get_setting("blender_path"), "blender_timeout_s": db.get_setting("blender_timeout_s", BLENDER_TIMEOUT_S),
-                "render_device": db.get_setting("render_device", "CPU"), "review_provider": db.get_setting("review_provider")}
+                "render_device": db.get_setting("render_device", "CPU"), "review_provider": db.get_setting("review_provider"),
+                "obsidian_vault": db.get_setting("obsidian_vault"), "obsidian_last_sync": db.get_setting("obsidian_last_sync")}
 
     @app.put("/settings")
     def put_settings(body: SettingsIn):
@@ -286,6 +306,10 @@ def create_app(data: Path | None = None) -> FastAPI:
             db.set_setting("blender_timeout_s", body.blender_timeout_s)
         if body.render_device is not None:
             db.set_setting("render_device", body.render_device)
+        if body.obsidian_vault is not None:
+            if body.obsidian_vault and not Path(body.obsidian_vault).is_dir():
+                raise HTTPException(422, "That folder does not exist")
+            db.set_setting("obsidian_vault", body.obsidian_vault or None)
         if body.review_provider is not None:
             if body.review_provider and body.review_provider not in prov_mod.PROVIDER_CLASSES:
                 raise HTTPException(422, "Unknown provider")
@@ -336,6 +360,10 @@ def create_app(data: Path | None = None) -> FastAPI:
             art += "- Project palette: " + ", ".join(proj["palette"]) + "\n"
         if proj.get("triangle_budget") and not constraints.get("triangles"):
             constraints["triangles"] = int(proj["triangle_budget"])
+        km_access = (agents.by_role("3d_artist") or {}).get("knowledge") or {"project": True, "global": True}
+        art += kb.as_prompt(kb.retrieve(project, prompt, style=base_style, stage="plan", access=km_access))
+        review_knowledge = kb.as_prompt(kb.retrieve(project, prompt, style=base_style, stage="review",
+                                                    access=(agents.by_role("quality_inspector") or {}).get("knowledge")))
         user_refs = []
         for uid in references or []:
             p = upload_path(uid)
@@ -344,7 +372,7 @@ def create_app(data: Path | None = None) -> FastAPI:
             user_refs.append(str(p))
         style = base_style
         extra = {"kind": "generate", "collection": collection, "constraints": constraints, "style_ref": style_ref,
-                 "art_direction": art, "references": user_refs + refs,
+                 "art_direction": art, "references": user_refs + refs, "review_knowledge": review_knowledge,
                  "review_provider": pick_review_provider(provider) if quality.get("review") else None}
         if provider != "rule-based":
             problems = load_provider(provider).problems()
@@ -668,6 +696,113 @@ def create_app(data: Path | None = None) -> FastAPI:
             raise HTTPException(422, "Invalid base64 data") from exc
         return _skill(skill_store.import_zip, data)
 
+    # ---------------------------------------------------------------- knowledge (spec §18)
+    def learn_from_feedback(asset_id: str, status: str, feedback: str | None):
+        a = db.one("SELECT * FROM assets WHERE id=?", (asset_id,))
+        if not a:
+            return
+        kb.record_feedback(a, status, feedback)
+        if status != "rejected" or not feedback:
+            return
+        existing = [e["title"] for e in kb.list(scope=a["project"], type_="generation_preference")]
+
+        def propose():
+            km = agents.by_role("knowledge_manager")
+            pid = (km or {}).get("provider") or pick_review_provider(None)
+            if km and pid:
+                import tempfile
+                import threading
+                try:
+                    with tempfile.TemporaryDirectory(dir=root / "jobs") as tmp:
+                        d = planner_factory(pid, "knowledge_manager").propose_guideline(dict(a), feedback, existing, Path(tmp), threading.Event())
+                    kb.propose_guideline(a["project"], str(d.get("guideline", ""))[:600] or f"Avoid: {feedback}", str(d.get("rationale", ""))[:600],
+                                         categories=[c for c in d.get("categories", []) if isinstance(c, str)] or [a["category"]], styles=[a["style"]],
+                                         promote_to_global=bool(d.get("promote_to_global")), target_skill=d.get("target_skill"), source=f"knowledge-manager:{pid}")
+                    hub.publish({"type": "knowledge"})
+                    return
+                except Exception:  # noqa: BLE001 — fall back to a deterministic proposal
+                    pass
+            kb.propose_guideline(a["project"], f"For {a['style']} {a['category']} assets in this project, avoid: {feedback}",
+                                 "Derived directly from explicit user feedback (no AI provider was available).",
+                                 categories=[a["category"]], styles=[a["style"]], source="knowledge-manager:rules")
+            hub.publish({"type": "knowledge"})
+
+        import threading
+        threading.Thread(target=propose, daemon=True).start()
+
+    def _kb(fn, *a):
+        try:
+            return fn(*a)
+        except KnowledgeError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    @app.get("/knowledge")
+    def list_knowledge(scope: str | None = None, status: str | None = "active", type: str | None = None, q: str | None = Query(None, max_length=200)):
+        return kb.list(scope, None if status == "all" else status, type, q)
+
+    @app.post("/knowledge", status_code=201)
+    def add_knowledge(body: KnowledgeIn):
+        return _kb(kb.add, body.scope, body.type, body.title, body.body, body.tags, body.categories, body.styles, "active", "user")
+
+    @app.put("/knowledge/{eid}")
+    def update_knowledge(eid: str, body: dict):
+        return _kb(kb.update, eid, body, "edited in UI")
+
+    @app.delete("/knowledge/{eid}")
+    def delete_knowledge(eid: str):
+        _kb(kb.delete, eid)
+        return {"deleted": eid}
+
+    @app.get("/knowledge/{eid}/history")
+    def knowledge_history(eid: str):
+        return kb.history(eid)
+
+    @app.post("/knowledge/{eid}/rollback")
+    def knowledge_rollback(eid: str, body: dict):
+        return _kb(kb.rollback, eid, int(body.get("version", 0)))
+
+    @app.post("/knowledge/{eid}/accept")
+    def accept_knowledge(eid: str, body: dict | None = None):
+        fields = {"status": "active", **{k: v for k, v in (body or {}).items() if k in ("title", "body", "categories", "styles", "tags")}}
+        return _kb(kb.update, eid, fields, "accepted proposal")
+
+    @app.post("/knowledge/{eid}/reject")
+    def reject_knowledge(eid: str):
+        return _kb(kb.update, eid, {"status": "archived"}, "rejected proposal")
+
+    @app.post("/knowledge/{eid}/promote")
+    def promote_knowledge(eid: str, body: dict):
+        """Explicit, reviewed promotion of a project guideline into a global skill (new skill version, rollback available)."""
+        e = _kb(kb.get, eid)
+        if e["status"] != "active":
+            raise HTTPException(422, "Accept the guideline before promoting it")
+        sid = str(body.get("skill_id") or "")
+        try:
+            s = skill_store.get(sid)
+            skill_store.save(sid, s.manifest, s.doc.rstrip() + f"\n\n## Learned guideline (promoted from {e['scope']})\n- {e['title']}\n", note=f"promoted knowledge {eid}")
+        except SkillError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        return _kb(kb.update, eid, {"meta": {**e["meta"], "promoted_to": sid}}, f"promoted to skill {sid}")
+
+    @app.get("/knowledge-retrieve")
+    def preview_knowledge(project: str, prompt: str = "", style: str | None = None, category: str | None = None, stage: str = "plan"):
+        return [{**e, "score": sc, "reasons": r} for e, sc, r in kb.retrieve(project, prompt, category, style, stage)]
+
+    @app.post("/knowledge/obsidian/sync")
+    def obsidian_sync():
+        vault = db.get_setting("obsidian_vault")
+        if not vault:
+            raise HTTPException(422, "Set your Obsidian vault folder first")
+        assets_out = []
+        for a in db.all("SELECT * FROM assets"):
+            v = db.one("SELECT dir, report, review FROM asset_versions WHERE asset_id=? AND version=?", (a["id"], a["current_version"]))
+            if v:
+                assets_out.append({**a, "report": json.loads(v["report"]), "review": json.loads(v["review"]) if v["review"] else None,
+                                   "_thumbnail": str(Path(v["dir"]) / "thumbnail.png")})
+        r = _kb(kb.obsidian_sync, Path(vault), assets_out)
+        db.set_setting("obsidian_last_sync", time.time())
+        return r
+
     # ---------------------------------------------------------------- workflows (spec §6.4)
     from . import workflows as wf
 
@@ -753,9 +888,7 @@ def create_app(data: Path | None = None) -> FastAPI:
         parts = [f"# Project art direction ({project})\n{ad.get('guidelines', '')}" if ad.get("guidelines") else ""]
         if ad.get("palette"):
             parts.append("Project palette: " + ", ".join(ad["palette"]))
-        kb = globals().get("_knowledge_text")
-        if kb:
-            parts.append(kb(project, prompt))
+        parts.append(kb.as_prompt(kb.retrieve(project, prompt, stage="plan")))
         return "\n".join(p for p in parts if p)
 
     jobs.workflow_ctx.update({"styles": styles, "rule_planner": planner, "upload_path": lambda u: upload_path(u), "quality_for": quality_for,
@@ -926,6 +1059,8 @@ def create_app(data: Path | None = None) -> FastAPI:
             db.execute("UPDATE assets SET favorite=? WHERE id=?", (int(body.favorite), asset_id))
         if body.status is not None:
             db.execute("UPDATE assets SET status=? WHERE id=?", (body.status, asset_id))
+            if body.status in ("approved", "rejected"):
+                learn_from_feedback(asset_id, body.status, body.feedback)
         if body.feedback is not None:
             db.execute("UPDATE assets SET feedback=? WHERE id=?", (body.feedback.strip() or None, asset_id))
         if body.tags is not None:

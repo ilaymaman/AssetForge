@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react'
 import {
-  Home, Sparkles, Layers, Workflow, Bot, Brush, Settings, FileBox, Box, Gamepad2, Menu, X, Plus,
+  Home, Sparkles, Layers, Workflow, Bot, Brush, Settings, BookMarked, FileBox, Box, Gamepad2, Menu, X, Plus,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useApp, PROVIDERS, PROVIDER_LABEL, STYLES, EXPORT_TARGETS, type PageId, type StyleId } from '../lib/store'
@@ -14,7 +14,8 @@ export const NAV: { id: PageId; label: string; icon: typeof Home; key: string }[
   { id: 'workflows', label: 'Workflows', icon: Workflow, key: '4' },
   { id: 'agents', label: 'Agents', icon: Bot, key: '5' },
   { id: 'styles', label: 'Styles', icon: Brush, key: '6' },
-  { id: 'settings', label: 'Settings', icon: Settings, key: '7' },
+  { id: 'knowledge', label: 'Knowledge', icon: BookMarked, key: '7' },
+  { id: 'settings', label: 'Settings', icon: Settings, key: '8' },
 ]
 
 export function Logo({ compact = false }: { compact?: boolean }) {
@@ -186,7 +187,7 @@ export function Sidebar() {
       <NavList />
       <div className="mt-auto hidden rounded-xl border border-white/[0.06] bg-white/[0.02] p-3 text-[11.5px] leading-snug text-ink-400 lg:block">
         <p className="font-medium text-ink-300">Shortcuts</p>
-        <p className="mt-1">Ctrl+1–7 switch pages</p>
+        <p className="mt-1">Ctrl+1–8 switch pages</p>
         <p>Ctrl+Enter generate</p>
       </div>
       {/* warm ambient glow bottom-left like the concept */}

@@ -335,9 +335,24 @@ class AIPlanner:
         data["palette"] = [c for c in data.get("palette") or [] if isinstance(c, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", c)][:8]
         return data
 
+    # ------------------------------------------------------------------ knowledge manager (spec §18)
+    def propose_guideline(self, asset: dict, feedback: str, existing: list[str], work: Path, cancel: threading.Event) -> dict:
+        schema = {"type": "object", "additionalProperties": False,
+                  "required": ["guideline", "rationale", "categories", "promote_to_global", "target_skill"],
+                  "properties": {"guideline": {"type": "string"}, "rationale": {"type": "string"},
+                                 "categories": {"type": "array", "items": {"type": "string"}}, "promote_to_global": {"type": "boolean"},
+                                 "target_skill": {"type": ["string", "null"]}}}
+        text = (f"A user rejected a generated {asset.get('style')} {asset.get('category')} ('{asset.get('name')}').\n"
+                f"Their feedback: {feedback}\nOriginal prompt: {asset.get('prompt')}\n"
+                f"Existing project guidelines: {'; '.join(existing) or 'none'}\n"
+                "Propose ONE concise, actionable guideline (max 2 sentences) for future assets in THIS project. "
+                "Set promote_to_global true only if it is a general modeling technique rather than this project's taste.")
+        data, _ = self.provider.structured(self._system("You are the Knowledge Manager agent. Return ONLY the JSON object."), text, schema, work, self.timeout_s, cancel)
+        return data
+
     # ------------------------------------------------------------------ visual review
     def review(self, spec: dict, report: dict, images: list[Path], work: Path, cancel: threading.Event,
-               log: Callable[[str, str], None], tag: str = "review") -> dict:
+               log: Callable[[str, str], None], tag: str = "review", context: str | None = None) -> dict:
         if not self.provider.sees_images():
             raise ProviderError(f"{self.provider.name} cannot inspect images.")
         s = report.get("summary", {})
@@ -347,7 +362,7 @@ class AIPlanner:
         text = (f"# Request\n{spec['prompt']}\n\n# Style\n{spec['style']}: {STYLE_BRIEF.get(spec['style'], '')}\n\n"
                 f"# Design intent\n{' '.join(spec.get('notes') or [])}\nParts: {', '.join(sorted({p.get('name') or p['op'] for p in spec['plan']['parts']}))[:1500]}\n\n"
                 f"# Technical validation (deterministic, already measured)\n{tech}\n" + ("\n".join(f"- {f}" for f in failing) + "\n" if failing else "")
-                + f"\n# Renders attached\n{names}. The wireframe render (if present) shows topology only.\n")
+                + f"\n# Renders attached\n{names}. The wireframe render (if present) shows topology only.\n" + (context or ""))
         (work / f"ai_{tag}_prompt.md").write_text(self._system(REVIEW_SYSTEM) + "\n\n" + text, encoding="utf-8")
         log("info", f"{self.provider.name} is inspecting {len(images)} renders…")
         data, meta = self.provider.structured(self._system(REVIEW_SYSTEM), text, review_schema(), work, self.timeout_s, cancel, images=images)

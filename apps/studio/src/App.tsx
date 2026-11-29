@@ -8,6 +8,7 @@ import { DashboardPage, LibraryPage, SettingsPage } from './pages/Pages'
 import { AgentsPage } from './pages/AgentsPage'
 import { WorkflowsPage } from './pages/WorkflowsPage'
 import { StylesPage } from './pages/StylesPage'
+import { KnowledgePage } from './pages/KnowledgePage'
 import { StudioPage } from './studio/StudioPage'
 
 const PAGES: Record<PageId, () => React.JSX.Element> = {
@@ -17,6 +18,7 @@ const PAGES: Record<PageId, () => React.JSX.Element> = {
   workflows: WorkflowsPage,
   agents: AgentsPage,
   styles: StylesPage,
+  knowledge: KnowledgePage,
   settings: SettingsPage,
 }
 
