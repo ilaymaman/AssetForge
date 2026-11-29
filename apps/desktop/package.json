@@ -1,0 +1,20 @@
+{
+  "name": "assetforge-desktop",
+  "productName": "AssetForge AI",
+  "private": true,
+  "version": "0.1.0",
+  "description": "AssetForge AI desktop shell",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "npm --prefix ../studio run build && electron .",
+    "dev": "electron . --dev",
+    "test": "node tests/smoke.mjs"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  },
+  "allowScripts": {
+    "electron@45.5.0": true
+  }
+}

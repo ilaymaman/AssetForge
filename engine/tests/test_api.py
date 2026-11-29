@@ -108,3 +108,20 @@ def test_fast_quality_skips_bake(client):
     asset = client.get(f"/assets/{done['asset_id']}").json()
     assert asset["maps"] == {} and asset["renders"] == {}
     assert "Not requested" in next(c for c in asset["report"]["checks"] if c["id"] == "textures")["detail"]
+
+
+def test_token_auth_when_configured(tmp_path, monkeypatch):
+    monkeypatch.setenv("ASSETFORGE_TOKEN", "s3cret-token")
+    with TestClient(create_app(tmp_path)) as c:
+        assert c.get("/health").status_code == 200  # liveness stays open
+        assert c.get("/jobs").status_code == 401
+        assert c.get("/jobs", headers={"X-AssetForge-Token": "wrong"}).status_code == 401
+        assert c.get("/jobs", headers={"X-AssetForge-Token": "s3cret-token"}).status_code == 200
+        assert c.get("/assets?t=s3cret-token").status_code == 200
+        import pytest as _pt
+        from starlette.websockets import WebSocketDisconnect
+        with _pt.raises(WebSocketDisconnect):
+            with c.websocket_connect("/ws") as ws:
+                ws.receive_json()
+        with c.websocket_connect("/ws?t=s3cret-token") as ws:
+            assert ws.receive_json()["type"] == "hello"

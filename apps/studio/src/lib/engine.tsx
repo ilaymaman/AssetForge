@@ -2,8 +2,21 @@ import { toast } from '../components/ui'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 /** Local AssetForge Engine (FastAPI). Bound to localhost only. */
-export const ENGINE_URL = (import.meta.env.VITE_ENGINE_URL as string | undefined) ?? 'http://127.0.0.1:8765'
-const WS_URL = ENGINE_URL.replace(/^http/, 'ws') + '/ws'
+interface DesktopBridge {
+  desktop: true
+  engineUrl: string | null
+  token: string | null
+  version: string | null
+  engineLog: () => Promise<string[]>
+  openDataFolder: () => Promise<boolean>
+  restartEngine: () => Promise<boolean>
+}
+/** Present only inside the Electron app (preload bridge); the browser dev build runs without it. */
+export const desktop: DesktopBridge | undefined = (window as unknown as { assetforge?: DesktopBridge }).assetforge
+export const ENGINE_URL = desktop?.engineUrl ?? (import.meta.env.VITE_ENGINE_URL as string | undefined) ?? 'http://127.0.0.1:8765'
+const TOKEN = desktop?.token ?? null
+const withToken = (url: string) => (TOKEN ? url + (url.includes('?') ? '&' : '?') + 't=' + TOKEN : url)
+const WS_URL = withToken(ENGINE_URL.replace(/^http/, 'ws') + '/ws')
 
 export type EngineStatus = 'checking' | 'online' | 'offline'
 export type StageState = 'pending' | 'running' | 'done' | 'skipped' | 'failed' | 'canceled'
@@ -109,7 +122,7 @@ export class EngineError extends Error {
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response
   try {
-    res = await fetch(ENGINE_URL + path, { ...init, headers: { 'Content-Type': 'application/json', ...init?.headers } })
+    res = await fetch(ENGINE_URL + path, { ...init, headers: { 'Content-Type': 'application/json', ...(TOKEN ? { 'X-AssetForge-Token': TOKEN } : {}), ...init?.headers } })
   } catch {
     throw new EngineError('AssetForge Engine is offline. Start it on 127.0.0.1:8765.', 0)
   }
@@ -124,7 +137,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>
 }
 
-export const fileUrl = (p?: string) => (p ? ENGINE_URL + p : undefined)
+export const fileUrl = (p?: string) => (p ? withToken(ENGINE_URL + p) : undefined)
 
 interface EngineState {
   status: EngineStatus

@@ -4,7 +4,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Panel, PanelHeader, Dropdown, toast } from '../components/ui'
-import { api, useEngine, useSystemInfo, ENGINE_URL, EngineError } from '../lib/engine'
+import { api, desktop, useEngine, useSystemInfo, ENGINE_URL, EngineError } from '../lib/engine'
 import { STYLES, useApp, PROVIDERS, PROVIDER_LABEL } from '../lib/store'
 import { StyleThumb } from '../studio/StyleThumbs'
 import { AssetCard } from '../studio/StudioPage'
@@ -409,6 +409,15 @@ export function SettingsPage() {
             <Field label="Texture bake device"><BakeDevice /></Field>
             <Field label="AI review provider"><ReviewProvider /></Field>
             <Field label="Engine URL"><div className="panel-inset flex h-10 items-center px-3 font-mono text-[12.5px] text-ink-300">{ENGINE_URL}</div></Field>
+            {desktop && (
+              <Field label="Desktop app">
+                <div className="flex gap-2">
+                  <button onClick={() => desktop.openDataFolder()} className="chip h-10 flex-1 px-3 text-[12.5px]">Open data folder</button>
+                  <button onClick={async () => { toast({ title: 'Restarting engine…' }); const ok = await desktop.restartEngine(); toast({ title: ok ? 'Engine restarted' : 'Engine did not come back', tone: ok ? 'info' : 'warn' }) }}
+                    className="chip h-10 flex-1 px-3 text-[12.5px]">Restart engine</button>
+                </div>
+              </Field>
+            )}
             <Field label="Export target"><div className="panel-inset flex h-10 items-center px-3 text-[13px] text-ink-200">{app.exportTarget}</div></Field>
           </div>
         </Panel>

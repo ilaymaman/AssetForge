@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
 import re
 import os
@@ -26,6 +27,30 @@ from .planner import QUALITY_MODES, STYLE_PARAMS, TARGET_LIMITS, PlanError, Rule
 
 ASSET_FILES = {"model.glb", "model.fbx", "model.blend", "thumbnail.png", "report.json"}
 SUBDIR_FILE = re.compile(r"(textures|renders)/[a-z_]{1,32}\.png")
+
+
+class TokenAuth:
+    """ASGI middleware: when a per-launch token is configured (desktop app), every request must carry it
+    (X-AssetForge-Token header, or ?t= for URLs the browser loads directly: images, GLB files, WebSocket)."""
+
+    def __init__(self, app, token: str):
+        self.app = app
+        self.token = token
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] in ("http", "websocket") and scope.get("path") != "/health" and scope.get("method") != "OPTIONS":
+            from urllib.parse import parse_qs
+            headers = {k.decode().lower(): v.decode() for k, v in scope.get("headers", [])}
+            supplied = headers.get("x-assetforge-token") or (parse_qs(scope.get("query_string", b"").decode()).get("t") or [""])[0]
+            if not hmac.compare_digest(supplied, self.token):
+                if scope["type"] == "websocket":
+                    await send({"type": "websocket.close", "code": 1008})
+                    return
+                body = b'{"detail":"Missing or invalid AssetForge token"}'
+                await send({"type": "http.response.start", "status": 401, "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})
+                await send({"type": "http.response.body", "body": body})
+                return
+        await self.app(scope, receive, send)
 
 
 class Hub:
@@ -140,8 +165,11 @@ def create_app(data: Path | None = None) -> FastAPI:
         db.close()
 
     app = FastAPI(title="AssetForge Engine", version=__version__, lifespan=lifespan)
+    token = os.environ.get("ASSETFORGE_TOKEN")
+    if token:
+        app.add_middleware(TokenAuth, token=token)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
-    app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS, allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Content-Type"])
+    app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS, allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Content-Type", "X-AssetForge-Token"])
     app.state.db, app.state.jobs, app.state.hub = db, jobs, hub
 
     # ---------------------------------------------------------------- system
