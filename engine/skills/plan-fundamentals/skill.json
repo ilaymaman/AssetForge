@@ -1,0 +1,44 @@
+{
+  "id": "plan-fundamentals",
+  "name": "Model plan fundamentals",
+  "version": "1.0.0",
+  "description": "How to compose any prop from AssetForge toolkit ops: coordinates, scale, layering, materials.",
+  "use_cases": [
+    "any asset"
+  ],
+  "categories": [
+    "*"
+  ],
+  "styles": [
+    "*"
+  ],
+  "stages": [
+    "plan"
+  ],
+  "tags": [
+    "core"
+  ],
+  "always": true,
+  "toolkit_ops": [
+    "box",
+    "cylinder",
+    "lathe",
+    "prism",
+    "loft",
+    "tube",
+    "plank_panel",
+    "metal_band",
+    "curved_band",
+    "rivet"
+  ],
+  "common_mistakes": [
+    "Parts floating or intersecting the wrong way",
+    "Everything one material",
+    "Primitive-only blocky results"
+  ],
+  "validation_criteria": [
+    "Silhouette reads at thumbnail size",
+    "Every part touches the assembly",
+    "2-6 materials"
+  ]
+}

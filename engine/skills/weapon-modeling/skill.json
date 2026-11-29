@@ -1,0 +1,65 @@
+{
+  "id": "weapon-modeling",
+  "name": "Melee weapon and tool modeling",
+  "version": "1.0.0",
+  "description": "Swords, daggers, axes, hammers, pickaxes and tools: grip, guard, head or blade, pommel.",
+  "use_cases": [
+    "sword",
+    "dagger",
+    "axe",
+    "hammer",
+    "pickaxe",
+    "mace",
+    "spear",
+    "tool",
+    "shovel"
+  ],
+  "categories": [
+    "sword",
+    "axe",
+    "hammer",
+    "tool",
+    "weapon"
+  ],
+  "styles": [
+    "*"
+  ],
+  "stages": [
+    "plan"
+  ],
+  "tags": [
+    "weapon",
+    "sword",
+    "axe",
+    "hammer",
+    "pickaxe",
+    "tool",
+    "blade",
+    "handle",
+    "dagger",
+    "spear",
+    "mace",
+    "shovel"
+  ],
+  "toolkit_ops": [
+    "blade",
+    "axe_head",
+    "wrap",
+    "cylinder",
+    "loft",
+    "gem",
+    "sphere",
+    "tube",
+    "box"
+  ],
+  "common_mistakes": [
+    "Blade not starting at the guard top",
+    "Grip too short for a hand (< 0.3 m on a one-handed sword)",
+    "Handle and head not overlapping"
+  ],
+  "validation_criteria": [
+    "Stands vertically along +Z with pommel at z=0",
+    "Handle about 30-40% of total length for tools",
+    "Head overlaps the shaft"
+  ]
+}

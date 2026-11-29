@@ -1,0 +1,39 @@
+{
+  "id": "low-poly-modeling",
+  "name": "Low-poly modeling",
+  "version": "1.0.0",
+  "description": "Faceted low-poly props: minimal segments, flat shading, bold color blocks.",
+  "use_cases": [
+    "mobile games",
+    "low-poly art style"
+  ],
+  "categories": [
+    "*"
+  ],
+  "styles": [
+    "lowpoly"
+  ],
+  "stages": [
+    "plan"
+  ],
+  "tags": [
+    "style"
+  ],
+  "toolkit_ops": [
+    "box",
+    "cylinder",
+    "lathe",
+    "prism",
+    "loft"
+  ],
+  "common_mistakes": [
+    "High segment counts",
+    "Bevels (they add triangles and soften facets)",
+    "Tiny details like rivets"
+  ],
+  "validation_criteria": [
+    "Round parts use 6-8 segments",
+    "Under about 3000 triangles",
+    "No bevels"
+  ]
+}

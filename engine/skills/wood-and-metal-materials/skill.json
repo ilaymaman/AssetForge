@@ -1,0 +1,45 @@
+{
+  "id": "wood-and-metal-materials",
+  "name": "Wood and metal material choices",
+  "version": "1.0.0",
+  "description": "Palettes and material presets for wooden props with metal hardware.",
+  "use_cases": [
+    "wood",
+    "metal",
+    "iron",
+    "gold",
+    "materials"
+  ],
+  "categories": [
+    "chest",
+    "crate",
+    "barrel",
+    "container",
+    "furniture"
+  ],
+  "styles": [
+    "*"
+  ],
+  "stages": [
+    "plan",
+    "texture"
+  ],
+  "tags": [
+    "wood",
+    "metal",
+    "material",
+    "iron",
+    "gold",
+    "wooden"
+  ],
+  "toolkit_ops": [],
+  "common_mistakes": [
+    "Wood and metal with the same value",
+    "Pure black metal",
+    "Gold that looks like yellow plastic"
+  ],
+  "validation_criteria": [
+    "Clear value contrast between wood and hardware",
+    "Cores darker than surfaces"
+  ]
+}

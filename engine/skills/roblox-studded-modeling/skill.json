@@ -1,0 +1,37 @@
+{
+  "id": "roblox-studded-modeling",
+  "name": "Classic studded brick style",
+  "version": "1.0.0",
+  "description": "Blocky toy-brick look: boxy forms, studs on top surfaces, smooth plastic materials.",
+  "use_cases": [
+    "classic Roblox look"
+  ],
+  "categories": [
+    "*"
+  ],
+  "styles": [
+    "studded"
+  ],
+  "stages": [
+    "plan"
+  ],
+  "tags": [
+    "style",
+    "roblox"
+  ],
+  "toolkit_ops": [
+    "box",
+    "stud_grid",
+    "cylinder"
+  ],
+  "common_mistakes": [
+    "Curved organic forms",
+    "Wood/metal PBR materials",
+    "Studs on vertical faces"
+  ],
+  "validation_criteria": [
+    "Flat lids/tops carry stud_grid",
+    "All materials preset plastic",
+    "Boxy silhouette"
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "id": "container-props",
+  "name": "Crates, barrels and boxes",
+  "version": "1.0.0",
+  "description": "Framed crates, stave barrels, boxes, casks and buckets.",
+  "use_cases": [
+    "crate",
+    "barrel",
+    "keg",
+    "box",
+    "cask",
+    "bucket",
+    "tub"
+  ],
+  "categories": [
+    "crate",
+    "barrel",
+    "container"
+  ],
+  "styles": [
+    "*"
+  ],
+  "stages": [
+    "plan"
+  ],
+  "tags": [
+    "container",
+    "crate",
+    "barrel",
+    "box",
+    "keg",
+    "bucket",
+    "cask"
+  ],
+  "toolkit_ops": [
+    "plank_panel",
+    "staves",
+    "curved_band",
+    "box",
+    "rivet",
+    "stud_grid"
+  ],
+  "common_mistakes": [
+    "A single box for a crate",
+    "Barrel hoops not following the bulge radius",
+    "Frame same color as panels"
+  ],
+  "validation_criteria": [
+    "Crate frame (posts + rails) reads separately",
+    "Hoop radius equals stave radius at that height",
+    "Gaps show a dark core"
+  ]
+}

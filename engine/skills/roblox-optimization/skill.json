@@ -1,0 +1,36 @@
+{
+  "id": "roblox-optimization",
+  "name": "Roblox mesh optimization",
+  "version": "1.0.0",
+  "description": "Keeping assets inside Roblox mesh limits and performant.",
+  "use_cases": [
+    "Roblox export"
+  ],
+  "categories": [
+    "*"
+  ],
+  "styles": [
+    "*"
+  ],
+  "stages": [
+    "plan",
+    "qa"
+  ],
+  "targets": [
+    "Roblox"
+  ],
+  "tags": [
+    "roblox",
+    "optimization"
+  ],
+  "toolkit_ops": [],
+  "common_mistakes": [
+    "Tens of thousands of triangles on a hand prop",
+    "Hundreds of tiny parts",
+    "High segment counts on small cylinders"
+  ],
+  "validation_criteria": [
+    "At most 20,000 triangles per MeshPart",
+    "Small parts use at most 12 segments"
+  ]
+}

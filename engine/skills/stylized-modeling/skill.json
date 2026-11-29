@@ -1,0 +1,40 @@
+{
+  "id": "stylized-modeling",
+  "name": "Stylized prop modeling",
+  "version": "1.0.0",
+  "description": "Chunky hand-crafted stylized props: exaggerated proportions, soft bevels, readable shapes.",
+  "use_cases": [
+    "fantasy props",
+    "cartoon game assets"
+  ],
+  "categories": [
+    "*"
+  ],
+  "styles": [
+    "stylized"
+  ],
+  "stages": [
+    "plan"
+  ],
+  "tags": [
+    "style"
+  ],
+  "toolkit_ops": [
+    "plank_panel",
+    "curved_plank_lid",
+    "metal_band",
+    "curved_band",
+    "corner_bracket",
+    "rivet"
+  ],
+  "common_mistakes": [
+    "Realistic thin proportions",
+    "Sharp unbeveled edges",
+    "Many tiny details that vanish at game distance"
+  ],
+  "validation_criteria": [
+    "Bevels visible at thumbnail size",
+    "Exaggerated key features (thick bands, big lock)",
+    "Slight irregularity (jitter) on wood"
+  ]
+}

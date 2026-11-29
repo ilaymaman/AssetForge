@@ -1,0 +1,39 @@
+{
+  "id": "simulator-modeling",
+  "name": "Simulator game props",
+  "version": "1.0.0",
+  "description": "Bright oversized props for progression-based simulator games; readable at a glance, tier-friendly.",
+  "use_cases": [
+    "simulator games",
+    "equipment tiers"
+  ],
+  "categories": [
+    "*"
+  ],
+  "styles": [
+    "simulator"
+  ],
+  "stages": [
+    "plan"
+  ],
+  "tags": [
+    "style",
+    "roblox"
+  ],
+  "toolkit_ops": [
+    "curved_band",
+    "gem",
+    "crystal_cluster",
+    "metal_band"
+  ],
+  "common_mistakes": [
+    "Muted colors",
+    "Thin parts that disappear when scaled down",
+    "Detail that does not survive tiny icons"
+  ],
+  "validation_criteria": [
+    "Chunky (1.3x proportions)",
+    "Thick bevels (2+ cm)",
+    "Saturated colors and a focal gem or glow"
+  ]
+}

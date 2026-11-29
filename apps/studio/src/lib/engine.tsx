@@ -1,0 +1,207 @@
+import { toast } from '../components/ui'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+
+/** Local AssetForge Engine (FastAPI). Bound to localhost only. */
+export const ENGINE_URL = (import.meta.env.VITE_ENGINE_URL as string | undefined) ?? 'http://127.0.0.1:8765'
+const WS_URL = ENGINE_URL.replace(/^http/, 'ws') + '/ws'
+
+export type EngineStatus = 'checking' | 'online' | 'offline'
+export type StageState = 'pending' | 'running' | 'done' | 'skipped' | 'failed' | 'canceled'
+export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled'
+
+export interface Job {
+  id: string
+  project: string
+  prompt: string
+  style: string
+  export_target: string
+  status: JobStatus
+  provider?: string
+  stage: string | null
+  stages: Record<string, StageState>
+  error: string | null
+  asset_id: string | null
+  spec: { category: string; name: string } | null
+  created_at: number
+}
+export interface Check { id: string; label: string; group: 'topology' | 'uvs' | 'materials' | 'target'; status: 'pass' | 'warn' | 'fail'; detail: string }
+export interface Report {
+  blender_version: string
+  stats: { triangles: number; vertices: number; faces: number; materials: number; dimensions: [number, number, number] }
+  checks: Check[]
+  summary: { groups: Record<string, 'pass' | 'warn' | 'fail'>; passed: number; warnings: number; failed: number; total: number; technical_score: number }
+  files: Record<string, string>
+  total_s: number
+  textures?: { resolution: number; samples: number; device: string; timings_s: Record<string, number> } | null
+  renders?: { engine: string; size: number } | null
+}
+export interface Asset {
+  id: string
+  project: string
+  name: string
+  category: string
+  style: string
+  prompt: string
+  export_target: string
+  current_version: number
+  favorite: boolean
+  created_at: number
+  report: Report | null
+  files: Record<string, string>
+  maps?: Record<string, string>
+  renders?: Record<string, string>
+}
+export interface LogLine { job_id: string; ts: number; level: string; message: string }
+export interface SystemInfo {
+  engine: { version: string; schema: number; data_dir: string }
+  blender: { installs: { path: string; version: string }[]; selected: { path: string; version: string } | null }
+  providers: { id: string; name: string; kind: string; installed: boolean; version: string | null; status: string; setup: string; capabilities: string[] }[]
+  cpu_count: number
+  disk_free_gb: number
+}
+
+export class EngineError extends Error {
+  constructor(message: string, public status = 0) { super(message) }
+}
+
+export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  let res: Response
+  try {
+    res = await fetch(ENGINE_URL + path, { ...init, headers: { 'Content-Type': 'application/json', ...init?.headers } })
+  } catch {
+    throw new EngineError('AssetForge Engine is offline. Start it on 127.0.0.1:8765.', 0)
+  }
+  if (!res.ok) {
+    let detail = res.statusText
+    try {
+      const body = await res.json()
+      detail = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail)
+    } catch { /* not json */ }
+    throw new EngineError(detail, res.status)
+  }
+  return res.json() as Promise<T>
+}
+
+export const fileUrl = (p?: string) => (p ? ENGINE_URL + p : undefined)
+
+interface EngineState {
+  status: EngineStatus
+  jobs: Job[]
+  assets: Asset[]
+  logs: LogLine[]
+  activeJob: Job | null
+  selectedAsset: Asset | null
+  selectAsset: (id: string | null) => void
+  submit: (body: { prompt: string; style: string; export_target: string; project: string; provider: string; quality: string }) => Promise<Job>
+  cancel: (id: string) => Promise<void>
+  toggleFavorite: (a: Asset) => Promise<void>
+  refresh: () => Promise<void>
+}
+
+const Ctx = createContext<EngineState | null>(null)
+
+export function EngineProvider({ children }: { children: ReactNode }) {
+  const [status, setStatus] = useState<EngineStatus>('checking')
+  const [jobs, setJobs] = useState<Job[]>([])
+  const [assets, setAssets] = useState<Asset[]>([])
+  const [logs, setLogs] = useState<LogLine[]>([])
+  const [activeId, setActiveId] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const wsRef = useRef<WebSocket | null>(null)
+  const activeRef = useRef<string | null>(null)
+  useEffect(() => { activeRef.current = activeId }, [activeId])
+
+  const refresh = useCallback(async () => {
+    const [j, a] = await Promise.all([api<Job[]>('/jobs?limit=50'), api<Asset[]>('/assets')])
+    setJobs(j)
+    setAssets(a)
+    setSelectedId((cur) => cur ?? a[0]?.id ?? null)
+  }, [])
+
+  // WebSocket with reconnect; connection state is the online/offline signal.
+  useEffect(() => {
+    let alive = true
+    let retry: ReturnType<typeof setTimeout>
+    let delay = 1000
+    const connect = () => {
+      const ws = new WebSocket(WS_URL)
+      wsRef.current = ws
+      ws.onopen = () => {
+        delay = 1000
+        setStatus('online')
+        refresh().catch(() => {})
+      }
+      ws.onmessage = (ev) => {
+        const e = JSON.parse(ev.data)
+        if (e.type === 'job') {
+          if (e.job.id === activeRef.current && (e.job.status === 'failed' || e.job.status === 'canceled')) {
+            toast({ title: e.job.status === 'failed' ? 'Generation failed' : 'Generation canceled', body: e.job.error ?? undefined, tone: 'warn' })
+          }
+          setJobs((js) => [e.job, ...js.filter((x) => x.id !== e.job.id)].sort((a, b) => b.created_at - a.created_at))
+        } else if (e.type === 'log') {
+          setLogs((ls) => [...ls.slice(-199), e])
+        } else if (e.type === 'asset') {
+          api<Asset>(`/assets/${e.asset_id}`).then((a) => {
+            setAssets((as) => [a, ...as.filter((x) => x.id !== a.id)])
+            setSelectedId(a.id)
+          }).catch(() => {})
+        }
+      }
+      ws.onclose = () => {
+        if (!alive) return
+        setStatus('offline')
+        retry = setTimeout(connect, delay)
+        delay = Math.min(delay * 1.6, 8000)
+      }
+      ws.onerror = () => ws.close()
+    }
+    connect()
+    return () => { alive = false; clearTimeout(retry); wsRef.current?.close() }
+  }, [refresh])
+
+  const value = useMemo<EngineState>(() => {
+    const activeJob = jobs.find((j) => j.id === activeId) ?? null
+    return {
+      status, jobs, assets, logs, activeJob,
+      selectedAsset: assets.find((a) => a.id === selectedId) ?? null,
+      selectAsset: setSelectedId,
+      submit: async (body) => {
+        const job = await api<Job>('/jobs', { method: 'POST', body: JSON.stringify(body) })
+        setJobs((js) => [job, ...js.filter((x) => x.id !== job.id)])
+        setLogs([])
+        setActiveId(job.id)
+        return job
+      },
+      cancel: async (id) => { await api(`/jobs/${id}/cancel`, { method: 'POST' }) },
+      toggleFavorite: async (a) => {
+        const next = await api<Asset>(`/assets/${a.id}`, { method: 'PATCH', body: JSON.stringify({ favorite: !a.favorite }) })
+        setAssets((as) => as.map((x) => (x.id === a.id ? next : x)))
+      },
+      refresh,
+    }
+  }, [status, jobs, assets, logs, activeId, selectedId, refresh])
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>
+}
+
+export function useEngine() {
+  const v = useContext(Ctx)
+  if (!v) throw new Error('useEngine must be used inside EngineProvider')
+  return v
+}
+
+export const useEngineStatus = () => useEngine().status
+
+export function useSystemInfo(deps: unknown[] = []) {
+  const [info, setInfo] = useState<SystemInfo | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const status = useEngineStatus()
+  useEffect(() => {
+    if (status !== 'online') return
+    api<SystemInfo>('/system').then(setInfo, (e) => setError(String(e.message)))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, ...deps])
+  return { info, error }
+}
+
+export const isBusy = (j: Job | null) => !!j && (j.status === 'queued' || j.status === 'running')

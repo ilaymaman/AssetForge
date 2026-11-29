@@ -1,0 +1,38 @@
+{
+  "id": "realistic-modeling",
+  "name": "Realistic prop modeling",
+  "version": "1.0.0",
+  "description": "Believable real-world proportions, thinner hardware, subtle bevels, physically based materials.",
+  "use_cases": [
+    "realistic games"
+  ],
+  "categories": [
+    "*"
+  ],
+  "styles": [
+    "realistic"
+  ],
+  "stages": [
+    "plan"
+  ],
+  "tags": [
+    "style"
+  ],
+  "toolkit_ops": [
+    "plank_panel",
+    "rivet",
+    "metal_band",
+    "curved_band",
+    "hinge"
+  ],
+  "common_mistakes": [
+    "Cartoon proportions",
+    "Over-saturated colors",
+    "Huge bevels"
+  ],
+  "validation_criteria": [
+    "Real-world dimensions",
+    "Bevels 3-8 mm",
+    "Muted palette, iron rather than gold unless asked"
+  ]
+}

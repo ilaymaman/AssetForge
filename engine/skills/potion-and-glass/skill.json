@@ -1,0 +1,52 @@
+{
+  "id": "potion-and-glass",
+  "name": "Potions, bottles and glass",
+  "version": "1.0.0",
+  "description": "Bottles, flasks, vials and jars with liquid, corks and rope.",
+  "use_cases": [
+    "potion",
+    "flask",
+    "bottle",
+    "vial",
+    "jar",
+    "elixir"
+  ],
+  "categories": [
+    "potion",
+    "bottle"
+  ],
+  "styles": [
+    "*"
+  ],
+  "stages": [
+    "plan"
+  ],
+  "tags": [
+    "potion",
+    "glass",
+    "bottle",
+    "liquid",
+    "flask",
+    "jar",
+    "vial",
+    "elixir"
+  ],
+  "toolkit_ops": [
+    "bottle",
+    "liquid",
+    "cylinder",
+    "rope",
+    "gem",
+    "lathe"
+  ],
+  "common_mistakes": [
+    "Liquid params not matching the bottle (pokes through glass)",
+    "Opaque glass",
+    "Cork floating above the neck"
+  ],
+  "validation_criteria": [
+    "liquid uses the same shape/body_radius/body_height as bottle",
+    "glass preset",
+    "cork overlaps the neck top"
+  ]
+}
