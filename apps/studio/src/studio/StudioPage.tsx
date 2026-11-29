@@ -37,6 +37,10 @@ export function AssetCard({ a, i }: { a: Asset; i: number }) {
         >
           <Star size={14} fill={a.favorite ? 'currentColor' : 'none'} />
         </button>
+        {a.status && a.status !== 'draft' && (
+          <span className={`absolute bottom-2 right-2 rounded-md px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide ${a.status === 'approved' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}`}>{a.status}</span>
+        )}
+        {a.current_version > 1 && <span className="absolute bottom-2 left-2 rounded-md bg-black/50 px-1.5 py-0.5 font-mono text-[10px] text-ink-300">v{a.current_version}</span>}
         {score != null && (
           <span className={`absolute left-2 top-2 rounded-md bg-black/50 px-1.5 py-0.5 font-mono text-[10.5px] ${score >= 90 ? 'text-emerald-300' : score >= 70 ? 'text-forge-300' : 'text-rose-300'}`} title="Technical score (measured)">
             {score}
@@ -46,7 +50,7 @@ export function AssetCard({ a, i }: { a: Asset; i: number }) {
       <div className="bg-ink-850/80 px-3 py-2">
         <p className="truncate text-[12.5px] font-medium text-ink-100" title={a.name}>{a.name}</p>
         <p className="mt-0.5 truncate text-[11px] text-ink-400">
-          {STYLE_LABEL[a.style] ?? a.style} · {a.report?.stats.triangles.toLocaleString() ?? '—'} tris
+          {a.variant ? `${a.variant} · ` : ''}{STYLE_LABEL[a.style] ?? a.style} · {a.report?.stats.triangles.toLocaleString() ?? '—'} tris
         </p>
       </div>
     </motion.div>

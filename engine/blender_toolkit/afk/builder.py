@@ -63,6 +63,46 @@ def instance_matrices(part: dict) -> list[Matrix]:
     return mats_
 
 
+def load_locked(blend_path: str, plan: dict, log=print):
+    """Geometry-locked reskin: append the source version's mesh object (vertices, topology, UVs untouched) and replace
+    only its materials with freshly built ones from `plan` (slot order = plan material order, as in build())."""
+    plan = validate_plan(plan)
+    with bpy.data.libraries.load(blend_path, link=False) as (src, dst):
+        dst.objects = [n for n in src.objects if not n.startswith("AF_")]
+    objs = [o for o in dst.objects if o is not None and o.type == "MESH"]
+    if len(objs) != 1:
+        raise RuntimeError(f"Expected exactly one mesh in {blend_path}, found {len(objs)}")
+    obj = objs[0]
+    bpy.context.scene.collection.objects.link(obj)
+    me = obj.data
+    if len(me.materials) != len(plan["materials"]):
+        raise RuntimeError(f"Material slot count changed ({len(me.materials)} vs {len(plan['materials'])}); not a pure reskin")
+    for i, m in enumerate(plan["materials"]):
+        me.materials[i] = make_material(m)
+    log(f"Loaded locked geometry from source ({len(me.vertices):,} verts); replaced {len(plan['materials'])} materials")
+    return obj
+
+
+def _auto_grain(bm, M):
+    """Resolve 'auto' grain per instance from its world-space shape; turn tagged directions with the part's rotation."""
+    layer = bm.faces.layers.int.get("grain")
+    if layer is None:
+        return
+    xs = [v.co.x for v in bm.verts]; ys = [v.co.y for v in bm.verts]; zs = [v.co.z for v in bm.verts]
+    if not xs:
+        return
+    ex, ey, ez = max(xs) - min(xs), max(ys) - min(ys), max(zs) - min(zs)
+    auto = 2 if ez > 1.25 * max(ex, ey) else 1
+    up = M.to_3x3() @ Vector((0, 0, 1))
+    tipped = abs(up.normalized().z) < 0.5  # part rotated onto its side: swap tagged grain
+    for f in bm.faces:
+        g = f[layer]
+        if g == 0:
+            f[layer] = auto
+        elif tipped:
+            f[layer] = 1 if g == 2 else 2
+
+
 def build(plan: dict, name: str, log=print):
     plan = validate_plan(plan)  # defense in depth: never trust the caller
     material_objs = {m["id"]: make_material(m) for m in plan["materials"]}
@@ -92,6 +132,7 @@ def build(plan: dict, name: str, log=print):
             bmesh.ops.transform(cp, matrix=M, verts=cp.verts[:])
             if M.determinant() < 0:
                 bmesh.ops.reverse_faces(cp, faces=cp.faces[:])
+            _auto_grain(cp, M)
             cp.to_mesh(tmp)
             cp.free()
             out.from_mesh(tmp)

@@ -109,9 +109,24 @@ class LookDev:
     def color(self):
         lk, base, p = self.look, self.base, self.preset
         if p in WOODY:
-            grain = self.noise(lk["grain_scale"], (1.0, 1.0, 14.0), 6.0, (-1100, 300))
+            # grain streaks follow each face's tagged direction: attribute 'grain' 1 = horizontal, 2 = vertical
+            g_h = self.noise(lk["grain_scale"], (1.0, 1.0, 14.0), 6.0, (-1100, 300))
+            g_v = self.noise(lk["grain_scale"], (14.0, 14.0, 1.0), 6.0, (-1100, 450))
+            attr = _n(self.nt, "ShaderNodeAttribute", (-1300, 650), attribute_name="grain", attribute_type="GEOMETRY")
+            is_v = self.math("SUBTRACT", attr.outputs["Fac"], 1.0, (-1150, 650), clamp=True)
+            mixg = _n(self.nt, "ShaderNodeMix", (-900, 380), data_type="FLOAT")
+            self.link(is_v, mixg.inputs[0])
+            self.link(g_h, mixg.inputs[2])
+            self.link(g_v, mixg.inputs[3])
+            grain = mixg.outputs[0]
             col = self.ramp(grain, _scaled(base, 0.68), _scaled(base, 1.18), (-750, 300), 0.25, 0.75)
-            fine = self.noise(90, (1, 1, 30), 2.0, (-1100, 100))
+            f_h = self.noise(90, (1, 1, 30), 2.0, (-1100, 100))
+            f_v = self.noise(90, (30, 30, 1), 2.0, (-1100, -50))
+            mixf = _n(self.nt, "ShaderNodeMix", (-900, 80), data_type="FLOAT")
+            self.link(is_v, mixf.inputs[0])
+            self.link(f_h, mixf.inputs[2])
+            self.link(f_v, mixf.inputs[3])
+            fine = mixf.outputs[0]
             col = self.mix(col, _scaled(base, 0.8), self.math("MULTIPLY", fine, 0.35, (-750, 100)), "MULTIPLY", (-500, 250))
         elif p == "stone":
             n = self.noise(18, (1, 1, 1), 8.0)

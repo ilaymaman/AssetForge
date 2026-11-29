@@ -57,9 +57,9 @@ for _k, _v in STYLE_PARAMS.items():
 
 # Quality modes (spec §13). Measured on a 6k-triangle chest baking on CPU: Standard ≈ 10 s for the whole job.
 QUALITY_MODES: dict[str, dict] = {
-    "Fast": {"bake": False, "renders": False},
-    "Standard": {"bake": True, "resolution": 1024, "samples": 24, "renders": True, "render_size": 512},
-    "High Quality": {"bake": True, "resolution": 2048, "samples": 64, "renders": True, "render_size": 1024},
+    "Fast": {"bake": False, "renders": False, "review": False, "max_repairs": 0},
+    "Standard": {"bake": True, "resolution": 1024, "samples": 24, "renders": True, "render_size": 512, "review": True, "max_repairs": 1},
+    "High Quality": {"bake": True, "resolution": 2048, "samples": 64, "renders": True, "render_size": 1024, "review": True, "max_repairs": 2},
 }
 
 TARGET_LIMITS = {"Roblox": 20000, "Unity": 65000, "Unreal Engine": 100000, "Godot": 65000, "Blender": 1_000_000}
@@ -94,6 +94,7 @@ class AssetSpec(BaseModel):
     notes: list[str] = []
     plan: dict = {}
     skills: list[str] = []
+    constraints: dict = {}
 
 
 def _adjust_saturation(hex_color: str, factor: float) -> str:

@@ -43,14 +43,22 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     stage("model")
     t = time.time()
-    obj, _plan = builder.build(spec["plan"], spec["category"].capitalize()[:40] or "Asset", log=log)
-    geometry.origin_to_bottom_center(obj)
-    geometry.shade(obj, flat=bool(spec["style_params"]["flat"]), sharp_angle_deg=float(spec["style_params"].get("sharp_angle", 40)))
+    source_blend = (spec.get("geometry_lock") or {}).get("source_blend")
+    if source_blend:
+        obj = builder.load_locked(source_blend, spec["plan"], log=log)
+    else:
+        obj, _plan = builder.build(spec["plan"], spec["category"].capitalize()[:40] or "Asset", log=log)
+        geometry.origin_to_bottom_center(obj)
+        geometry.shade(obj, flat=bool(spec["style_params"]["flat"]), sharp_angle_deg=float(spec["style_params"].get("sharp_angle", 40)))
+    cons = spec.get("constraints") or {}
+    if cons.get("size") and not source_blend:
+        factor = geometry.fit_to_size(obj, cons["size"])
+        log(f"Scaled uniformly by {factor:.3f} to fit {cons['size']} m")
     timings["model"] = round(time.time() - t, 3)
 
     stage("texture")
     t = time.time()
-    method = uv.smart_unwrap(obj)
+    method = "kept from source (geometry locked)" if source_blend else uv.smart_unwrap(obj)
     log(f"UV unwrap: {method}; materials: {', '.join(m.name for m in obj.data.materials if m)}")
     quality = spec.get("quality") or {}
     bake_info = None
@@ -70,6 +78,27 @@ def main():
     t = time.time()
     result = validate.validate(obj, spec)
     result["checks"].append(validate.check_textures(obj, bake_info, os.path.join(out_dir)))
+    if cons.get("materials"):
+        n = len([m for m in obj.data.materials if m])
+        result["checks"].append({"id": "material_budget", "label": "Material budget", "group": "materials",
+                                 "status": "pass" if n <= int(cons["materials"]) else "warn",
+                                 "detail": f"{n} / {cons['materials']} materials", "value": n})
+    if cons.get("size"):
+        dims = result["stats"]["dimensions"]
+        fits = all(d <= s + 1e-3 for d, s in zip(dims, cons["size"]))
+        result["checks"].append({"id": "size_fit", "label": "Fits requested size", "group": "target", "status": "pass" if fits else "fail",
+                                 "detail": f"{' x '.join(f'{d:.2f}' for d in dims)} m within {' x '.join(str(s) for s in cons['size'])} m", "value": int(fits)})
+    lock = spec.get("geometry_lock")
+    if lock:
+        st = result["stats"]
+        same_geo = st["geometry_hash"] == lock.get("geometry_hash")
+        same_uv = st.get("uv_hash") == lock.get("uv_hash")
+        result["checks"].append({
+            "id": "geometry_locked", "label": "Geometry locked to source", "group": "target",
+            "status": "pass" if same_geo and same_uv else "fail",
+            "detail": f"geometry {'identical' if same_geo else 'CHANGED'} ({st['geometry_hash']}), UVs {'identical' if same_uv else 'CHANGED'} ({st.get('uv_hash')})",
+            "value": int(same_geo and same_uv)})
+        log(f"Geometry lock: geometry {'identical' if same_geo else 'changed'}, UVs {'identical' if same_uv else 'changed'}")
     summary = validate.summarize(result["checks"])
     log(f"Technical checks: {summary['passed']} passed, {summary['warnings']} warnings, {summary['failed']} failed")
     timings["qa"] = round(time.time() - t, 3)

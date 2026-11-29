@@ -18,7 +18,14 @@ TAU = math.tau
 def new_bm():
     bm = bmesh.new()
     bm.faces.layers.int.new("accent")
+    bm.faces.layers.int.new("grain")  # 0 = auto (from shape), 1 = horizontal, 2 = vertical wood grain
     return bm
+
+
+def _grain(bm, value):
+    layer = bm.faces.layers.int.get("grain")
+    for f in bm.faces:
+        f[layer] = value
 
 
 def _accent(bm, faces, value=1):
@@ -58,7 +65,8 @@ def bevel_verts(bm, verts, offset, segments=1, angle_deg=30.0):
         for e in v.link_edges:
             if e.verts[0] in vs and e.verts[1] in vs and len(e.link_faces) == 2 and e.calc_face_angle(0.0) > limit:
                 edges.append(e)
-    edges = list(set(edges))
+    bm.edges.index_update()
+    edges = sorted(set(edges), key=lambda e: e.index)  # deterministic order (sets iterate by memory address)
     if edges:
         bmesh.ops.bevel(bm, geom=edges, offset=offset, segments=max(1, int(segments)), profile=0.5,
                         affect="EDGES", clamp_overlap=True)
@@ -322,6 +330,7 @@ def op_plank_panel(width, height, thickness, planks, gap, direction, bevel, beve
         else:
             add_box(bm, (sz, t, height * (1 - rng.uniform(0, jitter) * 0.02)), _t(c, dy, 0), bevel, bevel_segments)
         pos += sz + gap
+    _grain(bm, 1 if direction == "horizontal" else 2)
     return bm
 
 
@@ -342,6 +351,7 @@ def op_curved_plank_lid(length, radius, thickness, planks, gap, height_ratio, ar
         cap = [(radius * 0.97 * math.cos(math.pi * k / n), radius * 0.97 * math.sin(math.pi * k / n) * height_ratio) for k in range(n + 1)]
         for sx in (-1, 1):
             add_extrude(bm, cap, thickness, axis="x", M=_t(sx * (length / 2 - thickness / 2), 0, 0), bevel=bevel * 0.6)
+    _grain(bm, 1)
     return bm
 
 
@@ -364,9 +374,14 @@ def op_staves(radius, height, bulge, staves, gap, thickness, rings, top_bottom):
             inner = [Vector((ri * math.cos(a), ri * math.sin(a), z)) for a in reversed(angs)]
             sections.append(outer + inner)
         add_loft(bm, sections)
+    _grain(bm, 2)
     if top_bottom:
+        before = set(bm.faces)
         for z in (height * 0.05, height * 0.95):
             add_cyl(bm, r_at(z) - thickness * 0.6, r_at(z) - thickness * 0.6, thickness * 0.8, max(12, staves * 2), _t(0, 0, z))
+        layer = bm.faces.layers.int.get("grain")
+        for f in set(bm.faces) - before:
+            f[layer] = 1
     return bm
 
 

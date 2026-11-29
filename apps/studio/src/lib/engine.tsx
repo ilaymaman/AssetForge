@@ -50,6 +50,42 @@ export interface Asset {
   files: Record<string, string>
   maps?: Record<string, string>
   renders?: Record<string, string>
+  status?: 'draft' | 'approved' | 'rejected'
+  feedback?: string | null
+  tags?: string[]
+  collection?: string | null
+  parent_id?: string | null
+  variant?: string | null
+  review?: Review | null
+  version_kind?: string | null
+  change_summary?: string | null
+}
+export interface ReviewIssue { severity: 'low' | 'medium' | 'high'; area: string; observation: string; fix: string }
+export interface Review {
+  provider: string
+  verdict: 'pass' | 'needs_repair'
+  summary: string
+  scores: Record<string, number>
+  estimate_avg: number
+  issues: ReviewIssue[]
+  seconds: number
+}
+export interface AssetVersion {
+  version: number
+  job_id: string | null
+  created_at: number
+  kind: string
+  change_summary: string | null
+  review: Review | null
+  triangles: number
+  technical_score: number
+  geometry_hash: string | null
+  thumbnail: string
+  glb: string
+}
+export interface AssetDetail extends Asset {
+  versions: AssetVersion[]
+  children: { id: string; name: string; variant: string | null }[]
 }
 export interface LogLine { job_id: string; ts: number; level: string; message: string }
 export interface SystemInfo {
@@ -98,10 +134,17 @@ interface EngineState {
   activeJob: Job | null
   selectedAsset: Asset | null
   selectAsset: (id: string | null) => void
-  submit: (body: { prompt: string; style: string; export_target: string; project: string; provider: string; quality: string }) => Promise<Job>
+  submit: (body: { prompt: string; style: string; export_target: string; project: string; provider: string; quality: string; triangles?: number; materials?: number; size?: [number, number, number] }) => Promise<Job>
   cancel: (id: string) => Promise<void>
   toggleFavorite: (a: Asset) => Promise<void>
+  patchAsset: (id: string, body: Partial<Pick<Asset, 'status' | 'feedback' | 'tags' | 'collection' | 'name'>>) => Promise<void>
+  modify: (id: string, instruction: string, provider: string, quality: string) => Promise<Job>
+  reskin: (id: string, variants: string[], quality: string) => Promise<Job[]>
+  restore: (id: string, version: number) => Promise<void>
+  duplicate: (id: string) => Promise<void>
+  remove: (id: string) => Promise<void>
   refresh: () => Promise<void>
+  assetRev: number
   providers: ProviderInfo[]
   refreshProviders: () => Promise<void>
 }
@@ -112,6 +155,7 @@ export function EngineProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<EngineStatus>('checking')
   const [jobs, setJobs] = useState<Job[]>([])
   const [assets, setAssets] = useState<Asset[]>([])
+  const [assetRev, setAssetRev] = useState(0)
   const [providers, setProviders] = useState<ProviderInfo[]>([])
   const refreshProviders = useCallback(async () => { setProviders(await api<ProviderInfo[]>('/providers')) }, [])
   const [logs, setLogs] = useState<LogLine[]>([])
@@ -153,9 +197,16 @@ export function EngineProvider({ children }: { children: ReactNode }) {
           setLogs((ls) => [...ls.slice(-199), e])
         } else if (e.type === 'asset') {
           api<Asset>(`/assets/${e.asset_id}`).then((a) => {
-            setAssets((as) => [a, ...as.filter((x) => x.id !== a.id)])
-            setSelectedId(a.id)
+            setAssets((as) => {
+              const exists = as.some((x) => x.id === a.id)
+              if (!exists) setSelectedId(a.id)
+              return exists ? as.map((x) => (x.id === a.id ? a : x)) : [a, ...as]
+            })
+            setAssetRev((r) => r + 1)
           }).catch(() => {})
+        } else if (e.type === 'asset_deleted') {
+          setAssets((as) => as.filter((x) => x.id !== e.asset_id))
+          setSelectedId((cur) => (cur === e.asset_id ? null : cur))
         }
       }
       ws.onclose = () => {
@@ -188,11 +239,44 @@ export function EngineProvider({ children }: { children: ReactNode }) {
         const next = await api<Asset>(`/assets/${a.id}`, { method: 'PATCH', body: JSON.stringify({ favorite: !a.favorite }) })
         setAssets((as) => as.map((x) => (x.id === a.id ? next : x)))
       },
+      patchAsset: async (id, body) => {
+        const next = await api<Asset>(`/assets/${id}`, { method: 'PATCH', body: JSON.stringify(body) })
+        setAssets((as) => as.map((x) => (x.id === id ? next : x)))
+      },
+      modify: async (id, instruction, provider, quality) => {
+        const job = await api<Job>(`/assets/${id}/modify`, { method: 'POST', body: JSON.stringify({ instruction, provider, quality }) })
+        setJobs((js) => [job, ...js.filter((x) => x.id !== job.id)])
+        setLogs([])
+        setActiveId(job.id)
+        return job
+      },
+      reskin: async (id, variants, quality) => {
+        const created = await api<Job[]>(`/assets/${id}/reskin`, { method: 'POST', body: JSON.stringify({ variants, quality }) })
+        setJobs((js) => [...created, ...js])
+        if (created.length) { setLogs([]); setActiveId(created[0].id) }
+        return created
+      },
+      restore: async (id, version) => {
+        const next = await api<Asset>(`/assets/${id}/restore`, { method: 'POST', body: JSON.stringify({ version }) })
+        setAssets((as) => as.map((x) => (x.id === id ? next : x)))
+        setAssetRev((r) => r + 1)
+      },
+      duplicate: async (id) => {
+        const next = await api<Asset>(`/assets/${id}/duplicate`, { method: 'POST' })
+        setAssets((as) => [next, ...as.filter((x) => x.id !== next.id)])
+        setSelectedId(next.id)
+      },
+      remove: async (id) => {
+        await api(`/assets/${id}`, { method: 'DELETE' })
+        setAssets((as) => as.filter((x) => x.id !== id))
+        setSelectedId((cur) => (cur === id ? null : cur))
+      },
+      assetRev,
       refresh,
       providers,
       refreshProviders,
     }
-  }, [status, jobs, assets, logs, activeId, selectedId, refresh, providers, refreshProviders])
+  }, [status, jobs, assets, logs, activeId, selectedId, refresh, providers, refreshProviders, assetRev])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
@@ -218,3 +302,16 @@ export function useSystemInfo(deps: unknown[] = []) {
 }
 
 export const isBusy = (j: Job | null) => !!j && (j.status === 'queued' || j.status === 'running')
+
+/** Full asset detail (versions, children) refetched whenever the engine reports a change. */
+export function useAssetDetail(id: string | null | undefined) {
+  const { assetRev } = useEngine()
+  const [detail, setDetail] = useState<AssetDetail | null>(null)
+  useEffect(() => {
+    if (!id) { setDetail(null); return }
+    let alive = true
+    api<AssetDetail>(`/assets/${id}`).then((d) => { if (alive) setDetail(d) }).catch(() => { if (alive) setDetail(null) })
+    return () => { alive = false }
+  }, [id, assetRev])
+  return detail
+}

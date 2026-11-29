@@ -132,6 +132,72 @@ def build_prompt(prompt: str, style: str, target: str, skills_text: str, feedbac
     return "\n".join(parts)
 
 
+REVIEW_CRITERIA = ["shape", "proportions", "silhouette", "detail", "materials", "color", "style_consistency", "polish"]
+
+
+def review_schema() -> dict:
+    """Strict-compatible schema for the AI visual review (scores are labelled estimates, never the technical score)."""
+    return {"type": "object", "additionalProperties": False, "required": ["verdict", "summary", "scores", "issues"],
+            "properties": {
+                "verdict": {"type": "string", "enum": ["pass", "needs_repair"]},
+                "summary": {"type": "string"},
+                "scores": {"type": "object", "additionalProperties": False, "required": REVIEW_CRITERIA,
+                           "properties": {k: {"type": "number", "description": "0-10 estimate"} for k in REVIEW_CRITERIA}},
+                "issues": {"type": "array", "items": {"type": "object", "additionalProperties": False,
+                                                      "required": ["severity", "area", "observation", "fix"],
+                                                      "properties": {"severity": {"type": "string", "enum": ["low", "medium", "high"]},
+                                                                     "area": {"type": "string"}, "observation": {"type": "string"},
+                                                                     "fix": {"type": "string"}}}}}}
+
+
+REVIEW_SYSTEM = """You are the Quality Inspector agent of AssetForge. You inspect ACTUAL rendered images of a generated 3D game prop
+and judge it against the request and the selected art style. Be specific and visual: name the part, what you see, and a concrete
+fix expressible as changes to the model plan (sizes, positions, counts, colors, added/removed parts). Scores are 0-10 estimates.
+Use verdict "needs_repair" only for problems a player would notice (wrong/missing key features, floating or intersecting parts,
+broken proportions, unreadable silhouette, materials that contradict the request or style). Return ONLY the JSON object."""
+
+REVISE_NOTE = """# Revision rules
+- Return the COMPLETE revised plan (all materials and all parts), not a diff.
+- Preserve every part that the change does not affect exactly as it is (same op, params and transforms).
+- Also return `change_summary` (one or two sentences) and `change_type`: geometry | material | texture | optimization | redesign.
+"""
+
+
+def _revision_schema(strict: bool) -> dict:
+    s = plan_schema(strict)
+    s = json.loads(json.dumps(s))
+    s["properties"]["change_summary"] = {"type": "string"}
+    s["properties"]["change_type"] = {"type": "string", "enum": ["geometry", "material", "texture", "optimization", "redesign"]}
+    s["required"] = s["required"] + ["change_summary", "change_type"]
+    return s
+
+
+def _plan_for_prompt(plan: dict, strict: bool) -> str:
+    if not strict:
+        return json.dumps(plan, separators=(",", ":"))
+    parts = []
+    for p in plan["parts"]:
+        q = {k: v for k, v in p.items() if k not in ("params", "array")}
+        q["params_json"] = json.dumps(p["params"], separators=(",", ":"))
+        q["array_json"] = json.dumps(p["array"], separators=(",", ":")) if p.get("array") else None
+        parts.append(q)
+    return json.dumps({"materials": plan["materials"], "parts": parts}, separators=(",", ":"))
+
+
+def constraints_text(c: dict | None) -> str:
+    if not c:
+        return ""
+    lines = ["\n# User asset settings (must respect)"]
+    if c.get("triangles"):
+        lines.append(f"- Triangle budget: at most {int(c['triangles']):,} triangles (choose segment counts accordingly).")
+    if c.get("materials"):
+        lines.append(f"- Use at most {int(c['materials'])} materials.")
+    if c.get("size"):
+        x, y, z = c["size"]
+        lines.append(f"- The finished asset will be uniformly scaled to fit {x} x {y} x {z} m (X x Y x Z); design proportions for that box.")
+    return "\n".join(lines) + "\n"
+
+
 class AIPlanner:
     def __init__(self, provider: Provider, max_attempts: int = 3, timeout_s: float = 300):
         self.provider = provider
@@ -142,7 +208,8 @@ class AIPlanner:
     def id(self) -> str:
         return f"ai:{self.provider.id}"
 
-    def plan(self, prompt: str, style: str, target: str, work: Path, cancel: threading.Event, log: Callable[[str, str], None]) -> AssetSpec:
+    def plan(self, prompt: str, style: str, target: str, work: Path, cancel: threading.Event, log: Callable[[str, str], None],
+             constraints: dict | None = None) -> AssetSpec:
         if style not in STYLE_PARAMS:
             raise ProviderError(f"Unknown style '{style}'.")
         problems = self.provider.problems()
@@ -155,7 +222,7 @@ class AIPlanner:
         model = f" · model {self.provider.config.model}" if self.provider.config.model else ""
         feedback = None
         for attempt in range(1, self.max_attempts + 1):
-            text = build_prompt(prompt, style, target, skills_text, feedback, strict)
+            text = build_prompt(prompt, style, target, skills_text, feedback, strict) + constraints_text(constraints)
             (work / f"ai_prompt_{attempt}.md").write_text(SYSTEM + "\n\n" + text, encoding="utf-8")
             log("info", f"Asking {self.provider.name}{model} for a model plan (attempt {attempt}/{self.max_attempts})…")
             data, meta = self.provider.structured(SYSTEM, text, plan_schema(strict), work, self.timeout_s, cancel)
@@ -181,3 +248,67 @@ class AIPlanner:
                 planner=self.id, notes=notes, plan=plan, skills=[s.id for s, _, _ in picked],
             )
         raise ProviderError(f"The AI plan still failed validation after {self.max_attempts} attempts. Last problems:\n{feedback}")
+
+    # ------------------------------------------------------------------ modification / repair
+    def revise(self, spec: dict, change: str, work: Path, cancel: threading.Event, log: Callable[[str, str], None],
+               mode: str = "modify", tag: str = "rev") -> tuple[AssetSpec, str, str]:
+        """Edit an existing plan for a natural-language change (modify) or review issues (repair)."""
+        problems = self.provider.problems()
+        if problems:
+            raise ProviderError(" ".join(problems))
+        strict = bool(getattr(self.provider, "strict", False))
+        style, target = spec["style"], spec["export_target"]
+        picked = retrieve(f"{spec['prompt']} {change}", style, stage="plan", target=target, category=spec.get("category"), limit=5)
+        skills_text = "\n\n".join(f"## Skill: {s.name}\n{s.doc.strip()}" for s, _, _ in picked)
+        base = (f"# Original request\n{spec['prompt']}\n\n# Current model plan\n{_plan_for_prompt(spec['plan'], strict)}\n\n"
+                + (f"# Requested change\n{change}\n" if mode == "modify" else f"# Visual review problems to fix\n{change}\n") + REVISE_NOTE)
+        feedback = None
+        for attempt in range(1, self.max_attempts + 1):
+            text = build_prompt(base, style, target, skills_text, feedback, strict)
+            (work / f"ai_{tag}_prompt_{attempt}.md").write_text(SYSTEM + "\n\n" + text, encoding="utf-8")
+            log("info", f"Asking {self.provider.name} to revise the plan ({mode}, attempt {attempt}/{self.max_attempts})…")
+            data, meta = self.provider.structured(SYSTEM, text, _revision_schema(strict), work, self.timeout_s, cancel)
+            (work / f"ai_{tag}_plan_{attempt}.json").write_text(json.dumps(data, indent=1), encoding="utf-8")
+            raw, decode_errors = normalize_output(data)
+            try:
+                if decode_errors:
+                    raise PlanValidationError(decode_errors)
+                plan = validate_plan(raw)
+            except PlanValidationError as exc:
+                feedback = "\n".join(f"- {e}" for e in exc.errors[:25])
+                log("warn", f"Revised plan failed validation ({len(exc.errors)} problems): {str(exc)[:300]}")
+                continue
+            new = AssetSpec(**{**{k: v for k, v in spec.items() if k in AssetSpec.model_fields}, "plan": plan, "planner": self.id,
+                               "skills": [s.id for s, _, _ in picked]})
+            summary = str(data.get("change_summary") or change)[:400]
+            ctype = data.get("change_type") if data.get("change_type") in ("geometry", "material", "texture", "optimization", "redesign") else "geometry"
+            log("info", f"Revision ({ctype}): {summary}")
+            return new, summary, ctype
+        raise ProviderError(f"The revised plan still failed validation after {self.max_attempts} attempts. Last problems:\n{feedback}")
+
+    # ------------------------------------------------------------------ visual review
+    def review(self, spec: dict, report: dict, images: list[Path], work: Path, cancel: threading.Event,
+               log: Callable[[str, str], None], tag: str = "review") -> dict:
+        if not self.provider.sees_images():
+            raise ProviderError(f"{self.provider.name} cannot inspect images.")
+        s = report.get("summary", {})
+        tech = f"{report['stats']['triangles']:,} triangles, {s.get('passed')}/{s.get('total')} technical checks passed"
+        failing = [f"{c['label']}: {c['detail']}" for c in report.get("checks", []) if c["status"] != "pass"]
+        names = ", ".join(p.stem.replace("_", " ") for p in images)
+        text = (f"# Request\n{spec['prompt']}\n\n# Style\n{spec['style']}: {STYLE_BRIEF.get(spec['style'], '')}\n\n"
+                f"# Design intent\n{' '.join(spec.get('notes') or [])}\nParts: {', '.join(sorted({p.get('name') or p['op'] for p in spec['plan']['parts']}))[:1500]}\n\n"
+                f"# Technical validation (deterministic, already measured)\n{tech}\n" + ("\n".join(f"- {f}" for f in failing) + "\n" if failing else "")
+                + f"\n# Renders attached\n{names}. The wireframe render (if present) shows topology only.\n")
+        (work / f"ai_{tag}_prompt.md").write_text(REVIEW_SYSTEM + "\n\n" + text, encoding="utf-8")
+        log("info", f"{self.provider.name} is inspecting {len(images)} renders…")
+        data, meta = self.provider.structured(REVIEW_SYSTEM, text, review_schema(), work, self.timeout_s, cancel, images=images)
+        (work / f"ai_{tag}.json").write_text(json.dumps(data, indent=1), encoding="utf-8")
+        issues = [i for i in data.get("issues") or [] if isinstance(i, dict)]
+        scores = {k: max(0.0, min(10.0, float((data.get("scores") or {}).get(k, 0) or 0))) for k in REVIEW_CRITERIA}
+        blocking = [i for i in issues if i.get("severity") == "high"]
+        passed = data.get("verdict") == "pass" and not blocking
+        out = {"provider": self.provider.id, "verdict": "pass" if passed else "needs_repair", "summary": str(data.get("summary", ""))[:800],
+               "scores": scores, "estimate_avg": round(sum(scores.values()) / len(scores), 1), "issues": issues[:20],
+               "seconds": round((meta.get("duration_ms") or 0) / 1000, 1)}
+        log("info" if passed else "warn", f"AI review ({out['estimate_avg']}/10 est.): {out['verdict']} — {out['summary'][:200]}")
+        return out

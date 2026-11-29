@@ -9,6 +9,7 @@ strict structured outputs, Gemini and Ollama grammars accept.
 """
 from __future__ import annotations
 
+import base64
 import json
 import re
 import shutil
@@ -131,6 +132,24 @@ def _version_uncached(exe: str) -> str | None:
         return None
 
 
+def _stage_images(images: list[Path] | None, cwd: Path) -> list[str]:
+    """Copy images into the provider's working folder (CLIs only see their workspace) and return the file names."""
+    names = []
+    for img in images or []:
+        dst = cwd / f"render_{Path(img).name}"
+        if Path(img).resolve() != dst.resolve():
+            shutil.copyfile(img, dst)
+        names.append(dst.name)
+    return names
+
+
+def _user_content(prompt: str, images: list[Path] | None):
+    if not images:
+        return prompt
+    return [{"type": "text", "text": prompt}] + [
+        {"type": "image_url", "image_url": {"url": "data:image/png;base64," + base64.b64encode(Path(i).read_bytes()).decode()}} for i in images]
+
+
 @dataclass
 class ProviderConfig:
     model: str | None = None
@@ -170,8 +189,12 @@ class Provider:
             p.append(f"Choose a model for {self.name} in Settings → AI Providers.")
         return p
 
-    def structured(self, system: str, prompt: str, schema: dict, cwd: Path, timeout: float, cancel: threading.Event) -> tuple[dict, dict]:
+    def structured(self, system: str, prompt: str, schema: dict, cwd: Path, timeout: float, cancel: threading.Event,
+                   images: list[Path] | None = None) -> tuple[dict, dict]:
         raise NotImplementedError
+
+    def sees_images(self) -> bool:
+        return "image-understanding" in self.capabilities
 
     def list_models(self, timeout: float = 20) -> list[dict]:
         return []
@@ -193,19 +216,39 @@ class ClaudeCodeProvider(Provider):
     def list_models(self, timeout: float = 20) -> list[dict]:
         return [{"id": a, "label": a.capitalize() + " (alias)"} for a in ("sonnet", "opus", "haiku")]
 
-    def structured(self, system, prompt, schema, cwd, timeout, cancel):
+    def structured(self, system, prompt, schema, cwd, timeout, cancel, images=None):
         exe = self.exe()
         if not exe:
             raise ProviderError("Claude Code CLI is not installed (command `claude` not found).")
-        cmd = [exe, "-p", "--output-format", "json", "--tools", "", "--no-session-persistence",
+        stdin = prompt
+        fmt = ["--output-format", "json"]
+        if images:
+            content = [{"type": "text", "text": prompt}] + [
+                {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": base64.b64encode(Path(i).read_bytes()).decode()}}
+                for i in images]
+            stdin = json.dumps({"type": "user", "message": {"role": "user", "content": content}}) + "\n"
+            fmt = ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]
+        cmd = [exe, "-p", *fmt, "--tools", "", "--no-session-persistence",
                "--json-schema", json.dumps(schema, separators=(",", ":")), "--system-prompt", system]
         if self.config.model:
             cmd += ["--model", self.config.model]
-        code, out, err = run_process(cmd, prompt, cwd, timeout, cancel)
-        try:
-            env = json.loads(out)
-        except json.JSONDecodeError:
-            raise ProviderError(f"Claude Code returned non-JSON output (exit {code}): {(err or out)[:300]}") from None
+        code, out, err = run_process(cmd, stdin, cwd, timeout, cancel)
+        env = None
+        if images:
+            for line in out.splitlines():
+                try:
+                    ev = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(ev, dict) and ev.get("type") == "result":
+                    env = ev
+        else:
+            try:
+                env = json.loads(out)
+            except json.JSONDecodeError:
+                env = None
+        if not isinstance(env, dict):
+            raise ProviderError(f"Claude Code returned no result (exit {code}): {(err or out)[-300:]}")
         meta = {k: env.get(k) for k in ("duration_ms", "num_turns", "total_cost_usd", "terminal_reason")}
         if env.get("is_error"):
             raise ProviderError(self._auth_wrap(f"Claude Code: {env.get('result') or env.get('terminal_reason') or 'unknown error'}"))
@@ -225,7 +268,7 @@ class CodexCliProvider(Provider):
                          setup="Install with `npm i -g @openai/codex`, then run `codex login` (ChatGPT sign-in).",
                          model_hint="a model available to your account, e.g. gpt-5-codex", config=config or ProviderConfig())
 
-    def structured(self, system, prompt, schema, cwd, timeout, cancel):
+    def structured(self, system, prompt, schema, cwd, timeout, cancel, images=None):
         exe = self.exe()
         if not exe:
             raise ProviderError("Codex CLI is not installed (command `codex` not found).")
@@ -236,6 +279,8 @@ class CodexCliProvider(Provider):
         cmd = [exe, "exec", "--sandbox", "read-only", "--skip-git-repo-check", "--output-schema", str(schema_path), "-o", str(out_path)]
         if self.config.model:
             cmd += ["--model", self.config.model]
+        for img in images or []:
+            cmd += ["-i", str(img)]
         cmd.append("-")  # prompt from stdin
         t0 = time.time()
         code, out, err = run_process(cmd, f"{system}\n\n{prompt}", cwd, timeout, cancel)
@@ -272,13 +317,16 @@ class AntigravityCliProvider(Provider):
                 models.append({"id": parts[0].strip(), "label": parts[1].strip()})
         return models
 
-    def structured(self, system, prompt, schema, cwd, timeout, cancel):
+    def structured(self, system, prompt, schema, cwd, timeout, cancel, images=None):
         exe = self.exe()
         if not exe:
             raise ProviderError("Antigravity CLI is not installed (command `agy` not found).")
         # agy does not read stdin in print mode and Windows caps command lines at ~32k chars, so the request goes in a file.
         req = cwd / "ASSET_REQUEST.md"
-        req.write_text(f"{system}\n\n{prompt}", encoding="utf-8")
+        names = _stage_images(images, cwd)
+        extra = ("\n\n# Images to inspect\nOpen and look carefully at each of these image files in the current directory before answering: "
+                 + ", ".join(names)) if names else ""
+        req.write_text(f"{system}\n\n{prompt}{extra}", encoding="utf-8")
         schema_path = cwd / "agy_schema.json"
         schema_path.write_text(json.dumps(schema), encoding="utf-8")
         cmd = [exe, "--output-format", "json", "--json-schema", str(schema_path), "--sandbox", "--disable-slash-commands",
@@ -310,7 +358,7 @@ class GeminiCliProvider(Provider):
                          setup="Install with `npm i -g @google/gemini-cli` and sign in (replaced by Antigravity CLI for most accounts since June 2026).",
                          model_hint="flash, pro or a full Gemini model id", config=config or ProviderConfig())
 
-    def structured(self, system, prompt, schema, cwd, timeout, cancel):
+    def structured(self, system, prompt, schema, cwd, timeout, cancel, images=None):
         exe = self.exe()
         if not exe:
             raise ProviderError("Gemini CLI is not installed (command `gemini` not found).")
@@ -319,7 +367,9 @@ class GeminiCliProvider(Provider):
         cmd = [exe, "--output-format", "json"]
         if self.config.model:
             cmd += ["-m", self.config.model]
-        cmd += ["-p", "Read ASSET_REQUEST.md in the current directory and follow it exactly. Do not modify files. Reply with only the JSON object."]
+        names = _stage_images(images, cwd)
+        refs = (" Images: " + " ".join("@" + n for n in names)) if names else ""
+        cmd += ["-p", "Read ASSET_REQUEST.md in the current directory and follow it exactly. Do not modify files. Reply with only the JSON object." + refs]
         code, out, err = run_process(cmd, None, cwd, timeout, cancel)
         env = extract_json(out) if out.strip() else None
         if code != 0 or not isinstance(env, dict):
@@ -355,13 +405,13 @@ class OpenRouterProvider(Provider):
             out.append({"id": m.get("id"), "label": m.get("name") or m.get("display_name") or m.get("id")})
         return [m for m in out if m["id"]]
 
-    def structured(self, system, prompt, schema, cwd, timeout, cancel):
+    def structured(self, system, prompt, schema, cwd, timeout, cancel, images=None):
         if not self.config.api_key:
             raise ProviderError("OpenRouter API key is not set.")
         if not self.config.model:
             raise ProviderError("Choose an OpenRouter model in Settings.")
         body = {"model": self.config.model, "stream": False,
-                "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
+                "messages": [{"role": "system", "content": system}, {"role": "user", "content": _user_content(prompt, images)}],
                 "response_format": {"type": "json_schema", "json_schema": {"name": "model_plan", "strict": True, "schema": schema}},
                 "provider": {"require_parameters": True}}
         t0 = time.time()
@@ -416,11 +466,12 @@ class OllamaProvider(Provider):
             return []
         return [{"id": m.get("name"), "label": f"{m.get('name')} ({(m.get('details') or {}).get('parameter_size', '?')})"} for m in data.get("models", []) if m.get("name")]
 
-    def structured(self, system, prompt, schema, cwd, timeout, cancel):
+    def structured(self, system, prompt, schema, cwd, timeout, cancel, images=None):
         if not self.config.model:
             raise ProviderError("Choose an Ollama model in Settings.")
         body = {"model": self.config.model, "stream": False, "format": schema, "options": {"temperature": 0.4},
-                "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]}
+                "messages": [{"role": "system", "content": system},
+                             {"role": "user", "content": prompt, **({"images": [base64.b64encode(Path(i).read_bytes()).decode() for i in images]} if images else {})}]}
         res = http_json(f"{self.base}/api/chat", body, {}, timeout, cancel)
         data = extract_json(str((res.get("message") or {}).get("content", "")))
         if not isinstance(data, dict):

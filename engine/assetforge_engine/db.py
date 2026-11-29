@@ -72,6 +72,21 @@ MIGRATIONS: list[tuple[int, str]] = [
         ALTER TABLE jobs ADD COLUMN meta TEXT NOT NULL DEFAULT '{}';
         """,
     ),
+    (
+        3,
+        """
+        ALTER TABLE assets ADD COLUMN status TEXT NOT NULL DEFAULT 'draft';
+        ALTER TABLE assets ADD COLUMN feedback TEXT;
+        ALTER TABLE assets ADD COLUMN parent_id TEXT;
+        ALTER TABLE assets ADD COLUMN variant TEXT;
+        ALTER TABLE assets ADD COLUMN collection TEXT;
+        ALTER TABLE assets ADD COLUMN tags TEXT NOT NULL DEFAULT '[]';
+        ALTER TABLE asset_versions ADD COLUMN review TEXT;
+        ALTER TABLE asset_versions ADD COLUMN kind TEXT NOT NULL DEFAULT 'generate';
+        ALTER TABLE asset_versions ADD COLUMN change_summary TEXT;
+        ALTER TABLE jobs ADD COLUMN kind TEXT NOT NULL DEFAULT 'generate';
+        """,
+    ),
 ]
 
 

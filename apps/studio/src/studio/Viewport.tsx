@@ -1,13 +1,15 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { ContactShadows, Environment, Lightformer, OrbitControls, RoundedBox, useGLTF } from '@react-three/drei'
 import { AnimatePresence, motion } from 'motion/react'
-import { Box, Image as ImageIcon, Grid2x2, Rotate3d, Hand, Crosshair, Maximize2, Minimize2, Scan, ChevronDown, Loader2, Download } from 'lucide-react'
+import { Box, Image as ImageIcon, Grid2x2, Rotate3d, Hand, Crosshair, Maximize2, Minimize2, Scan, ChevronDown, Loader2, ShieldCheck, History } from 'lucide-react'
 import { Component, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import * as THREE from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 import { IconButton, ease } from '../components/ui'
 import { fileUrl, isBusy, useEngine } from '../lib/engine'
 import { useApp } from '../lib/store'
+import { AssetToolbar } from './AssetToolbar'
+import { ReviewTab, VersionsTab } from './ReportTabs'
 
 type Stats = { tris: number; verts: number }
 export interface MatInfo { name: string; color: string; roughness: number; metalness: number; emissive: boolean; opacity: number }
@@ -89,7 +91,7 @@ class ModelBoundary extends Component<{ children: ReactNode; fallback: ReactNode
   render() { return this.state.error ? this.props.fallback : this.props.children }
 }
 
-type Tab = '3d' | 'concept' | 'wireframe' | 'textures'
+type Tab = '3d' | 'concept' | 'wireframe' | 'textures' | 'review' | 'versions'
 type View = 'Perspective' | 'Front' | 'Side' | 'Top'
 
 const TABS: { id: Tab; label: string; icon: typeof Box }[] = [
@@ -97,6 +99,8 @@ const TABS: { id: Tab; label: string; icon: typeof Box }[] = [
   { id: 'concept', label: 'Concept', icon: ImageIcon },
   { id: 'wireframe', label: 'Wireframe', icon: Scan },
   { id: 'textures', label: 'Textures', icon: Grid2x2 },
+  { id: 'review', label: 'Report', icon: ShieldCheck },
+  { id: 'versions', label: 'Versions', icon: History },
 ]
 
 const VIEW_POS: Record<View, [number, number, number]> = {
@@ -267,7 +271,7 @@ export function Viewport() {
   const mapOrder = ['color', 'roughness', 'metalness', 'normal']
   const mapList = Object.entries(asset?.maps ?? {}).sort((a, b) => mapOrder.indexOf(a[0]) - mapOrder.indexOf(b[0])).map(([k, v]) => [k, fileUrl(v)!] as const)
   const building = isBusy(activeJob)
-  const stageName: Record<string, string> = { plan: activeJob?.provider === 'claude-code' ? 'Claude is designing the model plan' : 'Planning', model: 'Modeling in Blender', texture: 'UVs & materials', qa: 'Running technical checks', render: 'Rendering preview', export: 'Exporting & verifying' }
+  const stageName: Record<string, string> = { plan: activeJob?.provider === 'claude-code' ? 'Claude is designing the model plan' : 'Planning', model: 'Modeling in Blender', texture: 'UVs & materials', qa: 'Running technical checks', render: 'Rendering preview', export: 'Exporting & verifying', review: 'AI is reviewing the renders' }
   useEffect(() => { if (!glb) setMaterials([]) }, [glb])
 
   useEffect(() => {
@@ -304,7 +308,7 @@ export function Viewport() {
                 />
               )}
               <Icon size={17} className="relative" />
-              <span className="relative">{t.label}</span>
+              <span className={`relative ${active ? '' : 'hidden xl:inline'}`}>{t.label}</span>
             </button>
           )
         })}
@@ -330,7 +334,10 @@ export function Viewport() {
               transition={{ duration: 0.3, ease }}
               className="grid-floor absolute inset-0 grid place-items-center p-6"
             >
-              {tab === 'concept' ? (
+              {tab === 'review' || tab === 'versions' ? (
+                asset ? (tab === 'review' ? <ReviewTab asset={asset} /> : <VersionsTab asset={asset} />)
+                  : <EmptyHint icon={<ShieldCheck />} title="No asset selected" body="Generate or pick an asset from the library." />
+              ) : tab === 'concept' ? (
                 renderList.length || references.length || thumb ? (
                   <div className="max-h-full w-full overflow-auto">
                     {renderList.length > 0 && <p className="mb-2 text-[12px] text-ink-400">Blender renders · {asset?.report?.renders?.engine === 'BLENDER_EEVEE' ? 'EEVEE studio lighting' : 'Workbench'} · concept generation needs an image provider</p>}
@@ -450,13 +457,9 @@ export function Viewport() {
               )}
             </AnimatePresence>
 
-            {asset?.files.glb && !building && (
-              <div className="absolute bottom-4 left-4 flex gap-1.5">
-                {(['glb', 'fbx', 'blend'] as const).map((k) => asset.files[k] && (
-                  <a key={k} href={fileUrl(asset.files[k])} download className="chip flex h-9 items-center gap-1.5 px-2.5 text-[12px] uppercase text-ink-200 hover:text-forge-300">
-                    <Download size={13} /> {k}
-                  </a>
-                ))}
+            {asset && !building && (
+              <div className="absolute bottom-4 left-4">
+                <AssetToolbar asset={asset} />
               </div>
             )}
 

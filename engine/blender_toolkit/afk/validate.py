@@ -27,9 +27,31 @@ def mesh_stats(obj) -> dict:
     }
 
 
+def geometry_hashes(obj) -> dict:
+    """Order-independent hashes of the mesh shape+topology and of the UV layout.
+
+    Each face is described by its sorted corner positions (and, for UVs, sorted position+uv pairs); the sorted list of
+    faces is hashed. Identical geometry therefore hashes identically regardless of internal vertex/face numbering.
+    """
+    import hashlib
+    me = obj.data
+    co = [("%.4f,%.4f,%.4f" % tuple(v.co)).replace("-0.0000", "0.0000") for v in me.vertices]
+    faces = sorted("|".join(sorted(co[i] for i in p.vertices)) for p in me.polygons)
+    g = hashlib.sha256("\n".join(faces).encode()).hexdigest()[:16]
+    uvh = None
+    if me.uv_layers.active:
+        uv = me.uv_layers.active.data
+        corners = []
+        for p in me.polygons:
+            corners.append("|".join(sorted(co[me.loops[li].vertex_index] + "@" + ("%.3f,%.3f" % tuple(uv[li].uv)) for li in p.loop_indices)))
+        uvh = hashlib.sha256("\n".join(sorted(corners)).encode()).hexdigest()[:16]
+    return {"geometry_hash": g, "uv_hash": uvh}
+
+
 def validate(obj, spec: dict) -> dict:
     me = obj.data
     stats = mesh_stats(obj)
+    stats.update(geometry_hashes(obj))
     checks = []
 
     bm = bmesh.new()

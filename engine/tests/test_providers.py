@@ -127,6 +127,7 @@ def test_openrouter_request_body(tmp_path, monkeypatch):
     assert seen["body"]["messages"][0] == {"role": "system", "content": "SYS"}
 
 
+@pytest.mark.real_problems
 def test_openrouter_requires_key_and_model():
     p = P.OpenRouterProvider()
     assert any("API key" in x for x in p.problems()) and any("model" in x for x in p.problems())
@@ -196,6 +197,7 @@ def test_api_key_never_returned(client):
     assert "supersecret" not in everything
 
 
+@pytest.mark.real_problems
 def test_job_rejected_when_provider_not_configured(client):
     r = client.post("/jobs", json={"prompt": "a lantern", "style": "stylized", "provider": "openrouter"})
     assert r.status_code == 422 and "API key" in r.json()["detail"]

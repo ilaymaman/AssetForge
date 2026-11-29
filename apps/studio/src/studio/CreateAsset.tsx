@@ -11,6 +11,17 @@ const QUALITY = [
   { id: 'High Quality', label: 'High', hint: '2048px textures, more samples, 1024px renders' },
 ] as const
 
+const SIZES: Record<string, [number, number, number]> = { '1×1×1': [1, 1, 1], '2×2×2': [2, 2, 2], '4×4×4': [4, 4, 4], 'R15 Tool': [0.5, 0.5, 1.2] }
+
+/** Asset Settings tiles → job constraints (Auto = unconstrained). */
+export function settingsToConstraints(s: { triangles: string; materials: string; size: string }) {
+  const out: { triangles?: number; materials?: number; size?: [number, number, number] } = {}
+  if (s.triangles !== 'Auto') out.triangles = Number(s.triangles.replace(/,/g, ''))
+  if (s.materials !== 'Auto') out.materials = Number(s.materials)
+  if (SIZES[s.size]) out.size = SIZES[s.size]
+  return out
+}
+
 export function useGenerate() {
   const app = useApp()
   const engine = useEngine()
@@ -24,7 +35,7 @@ export function useGenerate() {
     }
     setSending(true)
     try {
-      await engine.submit({ prompt: app.prompt.trim(), style: app.style, export_target: app.exportTarget, project: app.project, provider: app.provider, quality: app.settings.quality })
+      await engine.submit({ prompt: app.prompt.trim(), style: app.style, export_target: app.exportTarget, project: app.project, provider: app.provider, quality: app.settings.quality, ...settingsToConstraints(app.settings) })
     } catch (e) {
       const err = e as EngineError
       toast({ title: err.status === 422 ? 'Can’t plan that asset yet' : 'Generation failed to start', body: err.message, tone: 'warn' })

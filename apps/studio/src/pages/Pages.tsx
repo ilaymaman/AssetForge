@@ -9,6 +9,7 @@ import { STYLES, useApp, PROVIDERS, PROVIDER_LABEL } from '../lib/store'
 import { StyleThumb } from '../studio/StyleThumbs'
 import { AssetCard } from '../studio/StudioPage'
 import { ProvidersPanel } from './ProvidersPanel'
+import { BatchDialog } from './BatchDialog'
 
 function PageHead({ title, subtitle, action }: { title: string; subtitle: string; action?: ReactNode }) {
   return (
@@ -138,12 +139,18 @@ export function LibraryPage() {
   const [sort, setSort] = useState<Sort>('Newest')
   const [style, setStyleFilter] = useState<string>('All styles')
   const [favOnly, setFavOnly] = useState(false)
+  const [statusF, setStatusF] = useState<string>('Any status')
+  const [collectionF, setCollectionF] = useState<string>('All collections')
+  const [batchOpen, setBatchOpen] = useState(false)
+  const collections = useMemo(() => ['All collections', ...Array.from(new Set(assets.map((a) => a.collection).filter(Boolean) as string[])).sort()], [assets])
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase()
     const out = assets.filter((a) =>
       (!needle || `${a.name} ${a.prompt} ${a.category} ${a.style}`.toLowerCase().includes(needle)) &&
       (style === 'All styles' || STYLES.find((s) => s.label === style)?.id === a.style) &&
-      (!favOnly || a.favorite))
+      (!favOnly || a.favorite) &&
+      (statusF === 'Any status' || (a.status ?? 'draft') === statusF.toLowerCase()) &&
+      (collectionF === 'All collections' || a.collection === collectionF))
     const key: Record<Sort, (a: (typeof assets)[number]) => number | string> = {
       Newest: (a) => -a.created_at,
       Name: (a) => a.name.toLowerCase(),
@@ -151,11 +158,14 @@ export function LibraryPage() {
       Score: (a) => -(a.report?.summary.technical_score ?? 0),
     }
     return [...out].sort((x, y) => (key[sort](x) < key[sort](y) ? -1 : key[sort](x) > key[sort](y) ? 1 : 0))
-  }, [assets, q, sort, style, favOnly])
+  }, [assets, q, sort, style, favOnly, statusF, collectionF])
 
   return (
     <div className="flex flex-col gap-4 p-4 md:p-6">
-      <PageHead title="Library" subtitle={`${assets.length} asset${assets.length === 1 ? '' : 's'} · click one to open it in the Studio`} />
+      <PageHead title="Library" subtitle={`${assets.length} asset${assets.length === 1 ? '' : 's'} · click one to open it in the Studio`} action={
+        <button onClick={() => setBatchOpen(true)} className="btn-forge flex h-10 items-center gap-2 px-4 text-[13.5px]"><Plus size={16} /> Batch generate</button>
+      } />
+      <BatchDialog open={batchOpen} onClose={() => setBatchOpen(false)} />
       <div className="flex flex-wrap gap-2.5">
         <label className="panel-inset flex h-10 min-w-[220px] flex-1 items-center gap-2 px-3">
           <Search size={16} className="text-ink-400" />
@@ -163,6 +173,8 @@ export function LibraryPage() {
         </label>
         <Dropdown value={style} options={['All styles', ...STYLES.map((s) => s.label)]} onChange={setStyleFilter} className="w-[160px]" />
         <Dropdown value={sort} options={['Newest', 'Name', 'Triangles', 'Score'] as const} onChange={setSort} label="Sort" className="w-[170px]" />
+        <Dropdown value={statusF} options={['Any status', 'Draft', 'Approved', 'Rejected']} onChange={setStatusF} className="w-[150px]" />
+        {collections.length > 1 && <Dropdown value={collectionF} options={collections} onChange={setCollectionF} className="w-[190px]" />}
         <button onClick={() => setFavOnly((f) => !f)} className={`chip h-10 px-3.5 text-[13px] ${favOnly ? '!border-forge-500/60 text-forge-300' : 'text-ink-200'}`}>★ Favorites</button>
       </div>
       {list.length ? (
@@ -395,6 +407,7 @@ export function SettingsPage() {
             <Field label="Default provider"><Dropdown value={app.provider} options={PROVIDERS} onChange={app.setProvider} renderOption={(v) => PROVIDER_LABEL[v]} /></Field>
             <Field label="Quality mode"><Dropdown value={app.settings.quality} options={['Fast', 'Standard', 'High Quality'] as const} onChange={(v) => app.setSettings({ quality: v })} /></Field>
             <Field label="Texture bake device"><BakeDevice /></Field>
+            <Field label="AI review provider"><ReviewProvider /></Field>
             <Field label="Engine URL"><div className="panel-inset flex h-10 items-center px-3 font-mono text-[12.5px] text-ink-300">{ENGINE_URL}</div></Field>
             <Field label="Export target"><div className="panel-inset flex h-10 items-center px-3 text-[13px] text-ink-200">{app.exportTarget}</div></Field>
           </div>
@@ -417,6 +430,27 @@ export function SettingsPage() {
       </div>
     </div>
   )
+}
+
+function ReviewProvider() {
+  const { status, providers } = useEngine()
+  const [value, setValue] = useState<string>('auto')
+  useEffect(() => {
+    if (status === 'online') api<{ review_provider: string | null }>('/settings').then((s) => setValue(s.review_provider ?? 'auto')).catch(() => {})
+  }, [status])
+  const vision = providers.filter((p) => p.capabilities.includes('image-understanding'))
+  const options = ['auto', ...vision.map((p) => p.id)]
+  const label = (v: string) => (v === 'auto' ? 'Automatic (first ready)' : `${providers.find((p) => p.id === v)?.name ?? v}${providers.find((p) => p.id === v)?.ready ? '' : ' (not ready)'}`)
+  const change = async (v: string) => {
+    setValue(v)
+    try {
+      await api('/settings', { method: 'PUT', body: JSON.stringify({ review_provider: v === 'auto' ? '' : v }) })
+      toast({ title: 'AI review provider saved', body: label(v) })
+    } catch (e) {
+      toast({ title: 'Could not save setting', body: (e as EngineError).message, tone: 'warn' })
+    }
+  }
+  return <Dropdown value={value} options={options} onChange={change} renderOption={label} />
 }
 
 function BakeDevice() {

@@ -7,6 +7,7 @@ import re
 import os
 import shutil
 import time
+import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -48,12 +49,16 @@ class JobIn(BaseModel):
     project: str = Field(default="Untitled Project", min_length=1, max_length=120)
     provider: str = Field(default="rule-based", pattern="^(rule-based|claude-code|codex|antigravity|gemini|openrouter|ollama)$")
     quality: str = Field(default="Standard", pattern="^(Fast|Standard|High Quality)$")
+    triangles: int | None = Field(default=None, ge=100, le=200000)
+    materials: int | None = Field(default=None, ge=1, le=12)
+    size: list[float] | None = Field(default=None, min_length=3, max_length=3)
 
 
 class SettingsIn(BaseModel):
     blender_path: str | None = Field(default=None, max_length=1024)
     blender_timeout_s: int | None = Field(default=None, ge=30, le=3600)
     render_device: str | None = Field(default=None, pattern="^(CPU|GPU)$")
+    review_provider: str | None = Field(default=None, max_length=40)
 
 
 class ProviderConfigIn(BaseModel):
@@ -65,6 +70,36 @@ class ProviderConfigIn(BaseModel):
 class AssetPatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=80)
     favorite: bool | None = None
+    status: str | None = Field(default=None, pattern="^(draft|approved|rejected)$")
+    feedback: str | None = Field(default=None, max_length=2000)
+    tags: list[str] | None = Field(default=None, max_length=20)
+    collection: str | None = Field(default=None, max_length=80)
+
+
+class ModifyIn(BaseModel):
+    instruction: str = Field(min_length=3, max_length=1000)
+    provider: str = Field(default="claude-code", pattern="^(claude-code|codex|antigravity|gemini|openrouter|ollama)$")
+    quality: str = Field(default="Standard", pattern="^(Fast|Standard|High Quality)$")
+
+
+class ReskinIn(BaseModel):
+    variants: list[str] = Field(min_length=1, max_length=12)
+    quality: str = Field(default="Standard", pattern="^(Fast|Standard|High Quality)$")
+    collection: str | None = Field(default=None, max_length=80)
+
+
+class BatchIn(BaseModel):
+    prompts: list[str] = Field(min_length=1, max_length=50)
+    style: str = Field(pattern="^(stylized|lowpoly|studded|realistic|simulator)$")
+    export_target: str = Field(default="Roblox", max_length=40)
+    project: str = Field(default="Untitled Project", min_length=1, max_length=120)
+    provider: str = Field(default="rule-based", pattern="^(rule-based|claude-code|codex|antigravity|gemini|openrouter|ollama)$")
+    quality: str = Field(default="Standard", pattern="^(Fast|Standard|High Quality)$")
+    collection: str | None = Field(default=None, max_length=80)
+
+
+class RestoreIn(BaseModel):
+    version: int = Field(ge=1)
 
 
 def create_app(data: Path | None = None) -> FastAPI:
@@ -106,7 +141,7 @@ def create_app(data: Path | None = None) -> FastAPI:
 
     app = FastAPI(title="AssetForge Engine", version=__version__, lifespan=lifespan)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
-    app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS, allow_methods=["GET", "POST", "PUT", "PATCH"], allow_headers=["Content-Type"])
+    app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS, allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Content-Type"])
     app.state.db, app.state.jobs, app.state.hub = db, jobs, hub
 
     # ---------------------------------------------------------------- system
@@ -133,7 +168,7 @@ def create_app(data: Path | None = None) -> FastAPI:
     @app.get("/settings")
     def get_settings():
         return {"blender_path": db.get_setting("blender_path"), "blender_timeout_s": db.get_setting("blender_timeout_s", BLENDER_TIMEOUT_S),
-                "render_device": db.get_setting("render_device", "CPU")}
+                "render_device": db.get_setting("render_device", "CPU"), "review_provider": db.get_setting("review_provider")}
 
     @app.put("/settings")
     def put_settings(body: SettingsIn):
@@ -145,22 +180,135 @@ def create_app(data: Path | None = None) -> FastAPI:
             db.set_setting("blender_timeout_s", body.blender_timeout_s)
         if body.render_device is not None:
             db.set_setting("render_device", body.render_device)
+        if body.review_provider is not None:
+            if body.review_provider and body.review_provider not in prov_mod.PROVIDER_CLASSES:
+                raise HTTPException(422, "Unknown provider")
+            db.set_setting("review_provider", body.review_provider or None)
         return get_settings()
 
     # ---------------------------------------------------------------- jobs
     @app.post("/jobs", status_code=201)
     def create_job(body: JobIn):
-        quality = {**QUALITY_MODES[body.quality], "mode": body.quality, "device": db.get_setting("render_device", "CPU")}
-        if body.provider != "rule-based":
-            problems = load_provider(body.provider).problems()
+        constraints = {k: v for k, v in (("triangles", body.triangles), ("materials", body.materials), ("size", body.size)) if v}
+        if body.size and not all(0.05 <= x <= 50 for x in body.size):
+            raise HTTPException(422, "Size must be between 0.05 and 50 m per axis.")
+        return submit_generate(body.prompt, body.style, body.export_target, body.project, body.provider, body.quality, None, constraints)
+
+    def quality_for(mode: str) -> dict:
+        return {**QUALITY_MODES[mode], "mode": mode, "device": db.get_setting("render_device", "CPU")}
+
+    def pick_review_provider(job_provider: str | None) -> str | None:
+        """Image-capable, ready provider: explicit setting, else the job's own provider, else the first ready one."""
+        order = [db.get_setting("review_provider")] if db.get_setting("review_provider") else []
+        if job_provider and job_provider != "rule-based":
+            order.append(job_provider)
+        order += [p for p in ("claude-code", "antigravity", "openrouter", "codex", "gemini", "ollama") if p not in order]
+        for pid in order:
+            if pid in prov_mod.PROVIDER_CLASSES:
+                p = load_provider(pid)
+                if p.sees_images() and not p.problems():
+                    return pid
+        return None
+
+    def submit_generate(prompt, style, target, project, provider, quality_mode, collection, constraints=None):
+        quality = quality_for(quality_mode)
+        extra = {"kind": "generate", "collection": collection, "constraints": constraints or {},
+                 "review_provider": pick_review_provider(provider) if quality.get("review") else None}
+        if provider != "rule-based":
+            problems = load_provider(provider).problems()
             if problems:
                 raise HTTPException(422, " ".join(problems))
-            return jobs.submit(None, body.project, provider=body.provider, prompt=body.prompt, style=body.style, export_target=body.export_target, quality=quality)
+            return jobs.submit(None, project, provider=provider, prompt=prompt, style=style, export_target=target, quality=quality, extra=extra)
         try:
-            spec = planner.plan(body.prompt, body.style, body.export_target)
+            spec = planner.plan(prompt, style, target)
         except PlanError as exc:
             raise HTTPException(422, str(exc)) from exc
-        return jobs.submit(spec, body.project, quality=quality)
+        return jobs.submit(spec, project, quality=quality, extra=extra)
+
+    @app.post("/batch", status_code=201)
+    def batch(body: BatchIn):
+        """Queue several generations sharing style, target, quality and collection. Each is validated individually."""
+        out, errors = [], []
+        for i, prompt in enumerate(body.prompts):
+            try:
+                out.append(submit_generate(prompt, body.style, body.export_target, body.project, body.provider, body.quality,
+                                           body.collection or f"Batch {time.strftime('%Y-%m-%d %H:%M')}"))
+            except HTTPException as exc:
+                errors.append({"index": i, "prompt": prompt, "error": exc.detail})
+        return {"jobs": out, "errors": errors}
+
+    @app.get("/variants")
+    def list_variants():
+        from .variants import VARIANTS
+        return list(VARIANTS)
+
+    @app.post("/assets/{asset_id}/reskin", status_code=201)
+    def reskin(asset_id: str, body: ReskinIn):
+        from .variants import VARIANTS
+        src = db.one("SELECT * FROM assets WHERE id=?", (asset_id,))
+        if not src:
+            raise HTTPException(404, "Asset not found")
+        bad = [v for v in body.variants if v not in VARIANTS]
+        if bad:
+            raise HTTPException(422, f"Unknown variants: {', '.join(bad)}")
+        quality = quality_for(body.quality)
+        quality["review"] = False  # geometry is locked: a reskin is verified by hashes, not by an AI review
+        out = []
+        for v in body.variants:
+            out.append(jobs.submit(None, src["project"], provider="rule-based", prompt=f"{v} reskin of {src['name']}", style=src["style"],
+                                   export_target=src["export_target"], quality=quality,
+                                   extra={"kind": "reskin", "asset_id": asset_id, "variant": v, "collection": body.collection}))
+        return out
+
+    @app.post("/assets/{asset_id}/modify", status_code=201)
+    def modify(asset_id: str, body: ModifyIn):
+        src = db.one("SELECT * FROM assets WHERE id=?", (asset_id,))
+        if not src:
+            raise HTTPException(404, "Asset not found")
+        problems = load_provider(body.provider).problems()
+        if problems:
+            raise HTTPException(422, " ".join(problems))
+        quality = quality_for(body.quality)
+        return jobs.submit(None, src["project"], provider=body.provider, prompt=body.instruction, style=src["style"], export_target=src["export_target"],
+                           quality=quality, extra={"kind": "modify", "asset_id": asset_id, "instruction": body.instruction,
+                                                   "review_provider": pick_review_provider(body.provider) if quality.get("review") else None})
+
+    @app.post("/assets/{asset_id}/restore")
+    def restore(asset_id: str, body: RestoreIn):
+        if not db.one("SELECT 1 AS x FROM asset_versions WHERE asset_id=? AND version=?", (asset_id, body.version)):
+            raise HTTPException(404, "Version not found")
+        db.execute("UPDATE assets SET current_version=? WHERE id=?", (body.version, asset_id))
+        hub.publish({"type": "asset", "asset_id": asset_id})
+        return get_asset(asset_id)
+
+    @app.post("/assets/{asset_id}/duplicate", status_code=201)
+    def duplicate(asset_id: str):
+        src = db.one("SELECT * FROM assets WHERE id=?", (asset_id,))
+        if not src:
+            raise HTTPException(404, "Asset not found")
+        v = db.one("SELECT * FROM asset_versions WHERE asset_id=? AND version=?", (asset_id, src["current_version"]))
+        new_id = uuid.uuid4().hex[:12]
+        dst = root / "assets" / new_id / "v1"
+        shutil.copytree(v["dir"], dst)
+        now = time.time()
+        db.execute("INSERT INTO assets(id, project, name, category, style, prompt, export_target, current_version, created_at, parent_id, collection, tags) "
+                   "VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)",
+                   (new_id, src["project"], (src["name"] + " (copy)")[:80], src["category"], src["style"], src["prompt"], src["export_target"], now,
+                    asset_id, src["collection"], src["tags"]))
+        db.execute("INSERT INTO asset_versions(asset_id, version, job_id, dir, spec, report, created_at, kind, change_summary) VALUES (?, 1, NULL, ?, ?, ?, ?, 'duplicate', ?)",
+                   (new_id, str(dst), v["spec"], v["report"], now, f"Duplicated from {asset_id} v{src['current_version']}"))
+        hub.publish({"type": "asset", "asset_id": new_id})
+        return get_asset(new_id)
+
+    @app.delete("/assets/{asset_id}")
+    def delete_asset(asset_id: str):
+        if not db.one("SELECT id FROM assets WHERE id=?", (asset_id,)):
+            raise HTTPException(404, "Asset not found")
+        db.execute("DELETE FROM asset_versions WHERE asset_id=?", (asset_id,))
+        db.execute("DELETE FROM assets WHERE id=?", (asset_id,))
+        shutil.rmtree(root / "assets" / asset_id, ignore_errors=True)
+        hub.publish({"type": "asset_deleted", "asset_id": asset_id})
+        return {"deleted": asset_id}
 
     # ---------------------------------------------------------------- skills / ops / providers
     @app.get("/skills")
@@ -255,7 +403,10 @@ def create_app(data: Path | None = None) -> FastAPI:
         report = json.loads(v["report"]) if v else None
         base = f"/assets/{row['id']}/v/{row['current_version']}"
         rep = report or {}
-        return {**row, "favorite": bool(row["favorite"]), "report": report,
+        vrow = db.one("SELECT review, kind, change_summary FROM asset_versions WHERE asset_id=? AND version=?", (row["id"], row["current_version"])) or {}
+        return {**row, "favorite": bool(row["favorite"]), "report": report, "tags": json.loads(row.get("tags") or "[]"),
+                "review": json.loads(vrow["review"]) if vrow.get("review") else None, "version_kind": vrow.get("kind"),
+                "change_summary": vrow.get("change_summary"),
                 "files": {k: f"{base}/{f}" for k, f in rep.get("files", {}).items()},
                 "maps": {k: f"{base}/{f}" for k, f in ((rep.get("textures") or {}).get("files") or {}).items()},
                 "renders": {k: f"{base}/{f}" for k, f in ((rep.get("renders") or {}).get("files") or {}).items()}}
@@ -275,8 +426,17 @@ def create_app(data: Path | None = None) -> FastAPI:
         row = db.one("SELECT * FROM assets WHERE id=?", (asset_id,))
         if not row:
             raise HTTPException(404, "Asset not found")
-        versions = db.all("SELECT version, job_id, created_at FROM asset_versions WHERE asset_id=? ORDER BY version", (asset_id,))
-        return {**asset_out(row), "versions": versions}
+        versions = []
+        for v in db.all("SELECT version, job_id, created_at, kind, change_summary, review, report FROM asset_versions WHERE asset_id=? ORDER BY version", (asset_id,)):
+            rep = json.loads(v["report"])
+            base = f"/assets/{asset_id}/v/{v['version']}"
+            versions.append({"version": v["version"], "job_id": v["job_id"], "created_at": v["created_at"], "kind": v["kind"],
+                             "change_summary": v["change_summary"], "review": json.loads(v["review"]) if v["review"] else None,
+                             "triangles": rep["stats"]["triangles"], "technical_score": rep["summary"]["technical_score"],
+                             "geometry_hash": rep["stats"].get("geometry_hash"),
+                             "thumbnail": f"{base}/thumbnail.png", "glb": f"{base}/model.glb"})
+        children = db.all("SELECT id, name, variant FROM assets WHERE parent_id=? ORDER BY created_at", (asset_id,))
+        return {**asset_out(row), "versions": versions, "children": children}
 
     @app.patch("/assets/{asset_id}")
     def patch_asset(asset_id: str, body: AssetPatch):
@@ -286,6 +446,15 @@ def create_app(data: Path | None = None) -> FastAPI:
             db.execute("UPDATE assets SET name=? WHERE id=?", (body.name, asset_id))
         if body.favorite is not None:
             db.execute("UPDATE assets SET favorite=? WHERE id=?", (int(body.favorite), asset_id))
+        if body.status is not None:
+            db.execute("UPDATE assets SET status=? WHERE id=?", (body.status, asset_id))
+        if body.feedback is not None:
+            db.execute("UPDATE assets SET feedback=? WHERE id=?", (body.feedback.strip() or None, asset_id))
+        if body.tags is not None:
+            db.execute("UPDATE assets SET tags=? WHERE id=?", (json.dumps([t.strip()[:30] for t in body.tags if t.strip()]), asset_id))
+        if body.collection is not None:
+            db.execute("UPDATE assets SET collection=? WHERE id=?", (body.collection.strip() or None, asset_id))
+        hub.publish({"type": "asset", "asset_id": asset_id})
         return get_asset(asset_id)
 
     @app.get("/assets/{asset_id}/v/{version}/{name:path}")

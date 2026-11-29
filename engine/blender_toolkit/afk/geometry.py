@@ -226,6 +226,17 @@ def origin_to_bottom_center(obj):
     me.update()
 
 
+def fit_to_size(obj, size) -> float:
+    """Uniformly scale the mesh (applied, pivot stays bottom-center) so its bounding box fits inside `size` (x, y, z)."""
+    me = obj.data
+    dims = [max(v.co[i] for v in me.vertices) - min(v.co[i] for v in me.vertices) for i in range(3)]
+    factor = min(s / d for s, d in zip(size, dims) if d > 1e-9)
+    me.transform(Matrix.Diagonal((factor, factor, factor, 1)))
+    me.update()
+    origin_to_bottom_center(obj)
+    return factor
+
+
 def merge_by_distance(obj, dist: float = 1e-5) -> int:
     bm = bmesh.new()
     bm.from_mesh(obj.data)

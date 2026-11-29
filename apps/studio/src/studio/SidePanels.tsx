@@ -12,6 +12,7 @@ const STAGES: { label: string; keys: string[] }[] = [
   { label: 'Texture', keys: ['texture'] },
   { label: 'QA', keys: ['qa'] },
   { label: 'Export', keys: ['render', 'export'] },
+  { label: 'Review', keys: ['review'] },
 ]
 
 function combine(states: StageState[]): StageState {
@@ -233,6 +234,12 @@ export function QualityReview() {
           })}
         </ul>
       </div>
+      {selectedAsset?.review && (
+        <p className={`mt-2 truncate rounded-md border px-2.5 py-1.5 text-[11.5px] ${selectedAsset.review.verdict === 'pass' ? 'border-emerald-400/25 text-emerald-300' : 'border-forge-500/30 text-forge-300'}`}
+          title={selectedAsset.review.summary}>
+          AI review · {selectedAsset.review.verdict === 'pass' ? 'passed' : 'needs repair'} · {selectedAsset.review.estimate_avg}/10 est. — {selectedAsset.review.summary}
+        </p>
+      )}
     </Panel>
   )
 }
