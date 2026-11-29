@@ -412,8 +412,8 @@ export function SettingsPage() {
             {desktop && (
               <Field label="Desktop app">
                 <div className="flex gap-2">
-                  <button onClick={() => desktop.openDataFolder()} className="chip h-10 flex-1 px-3 text-[12.5px]">Open data folder</button>
-                  <button onClick={async () => { toast({ title: 'Restarting engine…' }); const ok = await desktop.restartEngine(); toast({ title: ok ? 'Engine restarted' : 'Engine did not come back', tone: ok ? 'info' : 'warn' }) }}
+                  <button onClick={() => desktop?.openDataFolder()} className="chip h-10 flex-1 px-3 text-[12.5px]">Open data folder</button>
+                  <button onClick={async () => { toast({ title: 'Restarting engine…' }); const ok = await desktop?.restartEngine(); toast({ title: ok ? 'Engine restarted' : 'Engine did not come back', tone: ok ? 'info' : 'warn' }) }}
                     className="chip h-10 flex-1 px-3 text-[12.5px]">Restart engine</button>
                 </div>
               </Field>
