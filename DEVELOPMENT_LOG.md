@@ -36,6 +36,15 @@ Evidence:
 - **Tests:** 86 engine tests pass, including Standard mode producing maps and six renders, Fast mode skipping the bake, and the texture/render file whitelist.
 - **UI:** a quality selector next to Generate; the Concept tab shows the render gallery and the Textures tab the baked maps; a bake-device setting.
 
+## 2026-11-29 — Session 1 (cont.): more AI providers
+
+- **Interface:** checked the official docs for the Codex CLI, Gemini CLI, OpenRouter and Ollama. The Gemini CLI docs say it was replaced by Antigravity CLI in June 2026, and `agy` 1.5.x is installed here, so it was added and probed locally. Its `-p` takes the prompt as a value, it ignores stdin, and `--mode plan` turns it into a coding planner, so the adapter uses a request file and no plan mode.
+- **New adapters:** Codex, Antigravity, Gemini (legacy), OpenRouter and Ollama, plus a strict schema variant and `normalize_output`. OpenRouter keys are stored with DPAPI. New endpoints: `/providers`, `/providers/{id}` (configure), `/providers/{id}/models` and `/providers/{id}/test`.
+- **First real AI asset:** Antigravity (default model) planned "a glowing fantasy lantern with an iron cage and a hanging ring" in 108 s. That gave 25 parts and 6 materials, valid on the first attempt. It built, baked and rendered in 11.4 s at 11,968 triangles, scoring 15/15.
+- **Fixed:** `/providers` and `/system` took 7.7 s because of repeated `--version` spawns and Ollama probes. A TTL cache plus a warm-up at startup brought them to about 0.07 s.
+- **Tests:** 101 pass. New: 16 provider tests covering each adapter's command or request against the docs, strict-schema compliance, DPAPI round-trip, keys never leaking, config validation and HTTP cancellation.
+- **UI:** the Settings → AI Providers cards (status, model picker, key, URL, Test, Use); the top-bar dropdown lists all 7 providers with readiness dots.
+
 ## Next
 1. Once the user re-authenticates, run real Claude plans across categories (lantern, pickaxe, shield, crystal, furniture) and tune the skills based on what goes wrong.
 2. Milestone 1 gap: the Electron shell (contextIsolation, preload bridge, CSP, managed engine process, local auth token).

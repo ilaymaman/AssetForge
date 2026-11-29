@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from assetforge_engine import ai, blender
+from assetforge_engine import providers as prov_mod
 from assetforge_engine.api import create_app
 
 HAS_BLENDER = bool(blender.detect())
@@ -23,17 +24,15 @@ GOOD = {
 BAD = {**GOOD, "parts": [{"op": "box", "material": "nope", "params": {"size": [1, 1, 99]}}]}
 
 
-class FakeProvider:
-    id = "fake"
-    name = "Fake"
+class FakeProvider(prov_mod.Provider):
     calls = []
     script = []
 
-    def __init__(self, model=None):
-        pass
+    def __init__(self, config=None):
+        super().__init__(id="claude-code", name="Fake", kind="cli-subscription", config=config or prov_mod.ProviderConfig())
 
-    def available(self):
-        return True
+    def problems(self):
+        return []
 
     def structured(self, system, prompt, schema, cwd, timeout, cancel):
         FakeProvider.calls.append(prompt)
@@ -50,7 +49,7 @@ class FakeProvider:
 @pytest.fixture()
 def fake(monkeypatch):
     FakeProvider.calls, FakeProvider.script = [], []
-    monkeypatch.setattr(ai, "ClaudeCodeProvider", FakeProvider)
+    monkeypatch.setitem(prov_mod.PROVIDER_CLASSES, "claude-code", FakeProvider)
     return FakeProvider
 
 

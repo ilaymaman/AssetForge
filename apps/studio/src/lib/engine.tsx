@@ -60,6 +60,12 @@ export interface SystemInfo {
   disk_free_gb: number
 }
 
+export interface ProviderInfo {
+  id: string; name: string; kind: string; capabilities: string[]; installed: boolean; version: string | null; setup: string
+  needs_key: boolean; has_key: boolean; needs_model: boolean; model: string | null; model_hint: string; base_url: string | null
+  ready: boolean; problems: string[]; tested: string
+}
+
 export class EngineError extends Error {
   constructor(message: string, public status = 0) { super(message) }
 }
@@ -96,6 +102,8 @@ interface EngineState {
   cancel: (id: string) => Promise<void>
   toggleFavorite: (a: Asset) => Promise<void>
   refresh: () => Promise<void>
+  providers: ProviderInfo[]
+  refreshProviders: () => Promise<void>
 }
 
 const Ctx = createContext<EngineState | null>(null)
@@ -104,6 +112,8 @@ export function EngineProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<EngineStatus>('checking')
   const [jobs, setJobs] = useState<Job[]>([])
   const [assets, setAssets] = useState<Asset[]>([])
+  const [providers, setProviders] = useState<ProviderInfo[]>([])
+  const refreshProviders = useCallback(async () => { setProviders(await api<ProviderInfo[]>('/providers')) }, [])
   const [logs, setLogs] = useState<LogLine[]>([])
   const [activeId, setActiveId] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -130,6 +140,7 @@ export function EngineProvider({ children }: { children: ReactNode }) {
         delay = 1000
         setStatus('online')
         refresh().catch(() => {})
+        refreshProviders().catch(() => {})
       }
       ws.onmessage = (ev) => {
         const e = JSON.parse(ev.data)
@@ -157,7 +168,7 @@ export function EngineProvider({ children }: { children: ReactNode }) {
     }
     connect()
     return () => { alive = false; clearTimeout(retry); wsRef.current?.close() }
-  }, [refresh])
+  }, [refresh, refreshProviders])
 
   const value = useMemo<EngineState>(() => {
     const activeJob = jobs.find((j) => j.id === activeId) ?? null
@@ -178,8 +189,10 @@ export function EngineProvider({ children }: { children: ReactNode }) {
         setAssets((as) => as.map((x) => (x.id === a.id ? next : x)))
       },
       refresh,
+      providers,
+      refreshProviders,
     }
-  }, [status, jobs, assets, logs, activeId, selectedId, refresh])
+  }, [status, jobs, assets, logs, activeId, selectedId, refresh, providers, refreshProviders])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

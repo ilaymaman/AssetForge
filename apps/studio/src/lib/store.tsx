@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 export type PageId = 'dashboard' | 'studio' | 'library' | 'workflows' | 'agents' | 'styles' | 'settings'
 export type StyleId = 'stylized' | 'lowpoly' | 'studded' | 'realistic' | 'simulator'
 export type ExportTarget = 'Roblox' | 'Unity' | 'Unreal Engine' | 'Godot' | 'Blender'
-export type Provider = 'rule-based' | 'claude-code'
+export type Provider = 'claude-code' | 'antigravity' | 'codex' | 'openrouter' | 'ollama' | 'gemini' | 'rule-based'
 export type QualityMode = 'Fast' | 'Standard' | 'High Quality'
 
 export const STYLES: { id: StyleId; label: string }[] = [
@@ -14,8 +14,11 @@ export const STYLES: { id: StyleId; label: string }[] = [
   { id: 'simulator', label: 'Simulator' },
 ]
 export const EXPORT_TARGETS: ExportTarget[] = ['Roblox', 'Unity', 'Unreal Engine', 'Godot', 'Blender']
-export const PROVIDERS: Provider[] = ['claude-code', 'rule-based']
-export const PROVIDER_LABEL: Record<Provider, string> = { 'claude-code': 'Claude Code CLI', 'rule-based': 'Rule-based (offline)' }
+export const PROVIDERS: Provider[] = ['claude-code', 'antigravity', 'codex', 'openrouter', 'ollama', 'gemini', 'rule-based']
+export const PROVIDER_LABEL: Record<Provider, string> = {
+  'claude-code': 'Claude Code CLI', antigravity: 'Antigravity (Gemini)', codex: 'OpenAI Codex CLI', openrouter: 'OpenRouter',
+  ollama: 'Ollama (local)', gemini: 'Gemini CLI (legacy)', 'rule-based': 'Rule-based (offline)',
+}
 
 export interface Reference { id: string; name: string; url: string }
 

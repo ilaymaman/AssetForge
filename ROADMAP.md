@@ -19,10 +19,12 @@ Status key: ✅ done & tested · 🟡 partial · ⬜ not started. Updated as wor
 - ✅ Quality modes: Fast (no bake), Standard (1024px), High (2048px, 64 samples); CPU or GPU bake device
 - ⬜ Booleans, decimation, turntable renders, normal baking from high-poly
 
-## Milestone 3 — Functional AI asset generation 🟡 (built; real-provider run blocked on CLI sign-in)
-- 🟡 Claude Code CLI adapter (subscription auth, `--json-schema` structured output, tools disabled, bounded retries) — tested with a fake provider; real call blocked by expired CLI login
+## Milestone 3 — Functional AI asset generation ✅ (first real AI asset verified)
+- ✅ Provider adapters behind one interface: Claude Code CLI, Antigravity CLI (Gemini), OpenAI Codex CLI, Gemini CLI (legacy), OpenRouter (DPAPI-encrypted key), Ollama — see PROVIDERS.md
+- ✅ Real AI end-to-end: an Antigravity-planned lantern (25 parts) built at 15/15 checks. Claude Code still needs a re-login; Codex, Gemini, OpenRouter and Ollama are tested with mocks against their documented interfaces
+- ⬜ Image-generation providers (concept stage), per-stage provider selection
 - ✅ Skill library: 12 skills (manifest + Markdown), relevance retrieval, UI preview
-- 🟡 AI planner producing validated model plans for any prop category (validator-feedback retries, cancel, timeout)
+- ✅ AI planner producing validated model plans for any prop category (validator-feedback retries, cancel, timeout)
 - ✅ Interactive viewport loads generated GLB; assets saved locally; GLB/FBX export
 
 ## Milestones 4–10 ⬜

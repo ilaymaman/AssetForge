@@ -8,6 +8,7 @@ import { api, useEngine, useSystemInfo, ENGINE_URL, EngineError } from '../lib/e
 import { STYLES, useApp, PROVIDERS, PROVIDER_LABEL } from '../lib/store'
 import { StyleThumb } from '../studio/StyleThumbs'
 import { AssetCard } from '../studio/StudioPage'
+import { ProvidersPanel } from './ProvidersPanel'
 
 function PageHead({ title, subtitle, action }: { title: string; subtitle: string; action?: ReactNode }) {
   return (
@@ -342,21 +343,9 @@ export function SettingsPage() {
   const app = useApp()
   const [refreshKey, setRefreshKey] = useState(0)
   const { info } = useSystemInfo([refreshKey])
+  const { status } = useEngine()
   const [path, setPath] = useState('')
   const [saving, setSaving] = useState(false)
-  const [testing, setTesting] = useState(false)
-  const [tests, setTests] = useState<Record<string, { ok: boolean; seconds: number; error?: string }>>({})
-  const testProvider = async (id: string) => {
-    setTesting(true)
-    try {
-      const r = await api<{ ok: boolean; seconds: number; error?: string }>(`/providers/${id}/test`, { method: 'POST' })
-      setTests((t) => ({ ...t, [id]: r }))
-    } catch (e) {
-      setTests((t) => ({ ...t, [id]: { ok: false, seconds: 0, error: (e as EngineError).message } }))
-    } finally {
-      setTesting(false)
-    }
-  }
 
   const saveBlender = async (value: string) => {
     setSaving(true)
@@ -389,7 +378,7 @@ export function SettingsPage() {
                 {i !== 0 && <button disabled={saving} onClick={() => saveBlender(b.path)} className="chip h-8 px-3 text-[12px]">Use</button>}
               </div>
             )) : (
-              <p className="text-[13px] text-ink-400">{info ? 'No working Blender found. Enter its path below.' : 'Engine offline.'}</p>
+              <p className="text-[13px] text-ink-400">{info ? 'No working Blender found. Enter its path below.' : status === 'online' ? 'Detecting…' : 'Engine offline.'}</p>
             )}
             <form onSubmit={(e) => { e.preventDefault(); if (path.trim()) saveBlender(path.trim()) }} className="flex gap-2 pt-1">
               <input value={path} onChange={(e) => setPath(e.target.value)} placeholder="C:\…\blender.exe" className="panel-inset h-10 min-w-0 flex-1 px-3 font-mono text-[12px] outline-none focus:border-forge-500/50" />
@@ -398,30 +387,7 @@ export function SettingsPage() {
           </div>
         </Panel>
 
-        <Panel delay={0.05} className="p-4">
-          <PanelHeader icon={<Bot />} title="AI Providers" subtitle="Detection only — sign-in is handled by each CLI" />
-          <div className="mt-3 divide-y divide-white/[0.05]">
-            {info?.providers.map((p) => (
-              <div key={p.id} className="flex items-center gap-3 py-2.5">
-                <span className={`size-2 shrink-0 rounded-full ${p.installed ? 'bg-emerald-400' : 'bg-ink-500'}`} />
-                <div className="min-w-0 flex-1">
-                  <p className="text-[13.5px]">{p.name} <span className="ml-1 text-[11px] text-ink-500">{p.kind === 'cli-subscription' ? 'subscription CLI' : p.kind === 'api' ? 'paid API' : 'local'}</span></p>
-                  <p className="truncate text-[11.5px] text-ink-400" title={p.setup}>{p.installed ? p.version ?? 'installed' : p.setup}</p>
-                  {tests[p.id] && (
-                    <p className={`mt-0.5 text-[11.5px] ${tests[p.id].ok ? 'text-emerald-300' : 'text-rose-300'}`}>
-                      {tests[p.id].ok ? `Connected · answered in ${tests[p.id].seconds}s` : tests[p.id].error}
-                    </p>
-                  )}
-                </div>
-                {p.id === 'claude-code' && p.installed && (
-                  <button disabled={testing} onClick={() => testProvider(p.id)} className="chip h-8 shrink-0 px-3 text-[12px] disabled:opacity-50" title="Sends one tiny request through your Claude subscription">
-                    {testing ? 'Testing…' : 'Test'}
-                  </button>
-                )}
-              </div>
-            )) ?? <p className="text-[13px] text-ink-400">Engine offline.</p>}
-          </div>
-        </Panel>
+        <ProvidersPanel />
 
         <Panel delay={0.1} className="p-4">
           <PanelHeader icon={<Settings2 />} title="Generation Defaults" />

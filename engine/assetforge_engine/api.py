@@ -16,7 +16,8 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from . import __version__, blender, providers
+from . import __version__, blender, secrets_store
+from . import providers as prov_mod
 from .config import ALLOWED_ORIGINS, BLENDER_TIMEOUT_S, data_dir
 from .db import Database
 from .jobs import JobManager, STAGES
@@ -45,7 +46,7 @@ class JobIn(BaseModel):
     style: str = Field(pattern="^(stylized|lowpoly|studded|realistic|simulator)$")
     export_target: str = Field(default="Roblox", max_length=40)
     project: str = Field(default="Untitled Project", min_length=1, max_length=120)
-    provider: str = Field(default="rule-based", pattern="^(rule-based|claude-code)$")
+    provider: str = Field(default="rule-based", pattern="^(rule-based|claude-code|codex|antigravity|gemini|openrouter|ollama)$")
     quality: str = Field(default="Standard", pattern="^(Fast|Standard|High Quality)$")
 
 
@@ -53,6 +54,12 @@ class SettingsIn(BaseModel):
     blender_path: str | None = Field(default=None, max_length=1024)
     blender_timeout_s: int | None = Field(default=None, ge=30, le=3600)
     render_device: str | None = Field(default=None, pattern="^(CPU|GPU)$")
+
+
+class ProviderConfigIn(BaseModel):
+    model: str | None = Field(default=None, max_length=200)
+    base_url: str | None = Field(default=None, max_length=200)
+    api_key: str | None = Field(default=None, max_length=500)
 
 
 class AssetPatch(BaseModel):
@@ -70,10 +77,20 @@ def create_app(data: Path | None = None) -> FastAPI:
         installs = blender.detect(db.get_setting("blender_path"))
         return installs[0].path if installs else None
 
+    def load_provider(provider_id: str):
+        cfg = db.get_setting(f"provider:{provider_id}", {}) or {}
+        cls = prov_mod.PROVIDER_CLASSES[provider_id]
+        key = None
+        if cls().needs_key:
+            try:
+                key = secrets_store.get_secret(db, provider_id)
+            except secrets_store.SecretStoreError:
+                key = None
+        return prov_mod.make_provider(provider_id, prov_mod.ProviderConfig(model=cfg.get("model"), base_url=cfg.get("base_url"), api_key=key))
+
     def planner_factory(provider_id: str):
-        from .ai import AIPlanner, ClaudeCodeProvider
-        return AIPlanner(ClaudeCodeProvider(model=db.get_setting("claude_model")), max_attempts=3,
-                         timeout_s=float(db.get_setting("ai_timeout_s", 300)))
+        from .ai import AIPlanner
+        return AIPlanner(load_provider(provider_id), max_attempts=3, timeout_s=float(db.get_setting("ai_timeout_s", 300)))
 
     jobs = JobManager(db, root, hub.publish, selected_blender, lambda: int(db.get_setting("blender_timeout_s", BLENDER_TIMEOUT_S)), planner_factory)
 
@@ -81,6 +98,8 @@ def create_app(data: Path | None = None) -> FastAPI:
     async def lifespan(_app: FastAPI):
         hub.loop = asyncio.get_running_loop()
         jobs.start(workers=1)  # one Blender at a time: sized for modest GPUs (6 GB VRAM)
+        import threading
+        threading.Thread(target=lambda: [prov_mod.describe(load_provider(pid)) for pid in prov_mod.PROVIDER_CLASSES], daemon=True).start()  # warm detection cache
         yield
         jobs.stop()
         db.close()
@@ -101,7 +120,7 @@ def create_app(data: Path | None = None) -> FastAPI:
         return {
             "engine": {"version": __version__, "schema": db.schema_version(), "data_dir": str(root), "pid": os.getpid()},
             "blender": {"installs": [i.to_dict() for i in installs], "selected": installs[0].to_dict() if installs else None},
-            "providers": providers.detect_providers(),
+            "providers": [prov_mod.describe(load_provider(pid), secrets_store.has_secret(db, pid)) for pid in prov_mod.PROVIDER_CLASSES],
             "cpu_count": os.cpu_count(),
             "disk_free_gb": round(shutil.disk_usage(root).free / 1e9, 1),
         }
@@ -132,10 +151,10 @@ def create_app(data: Path | None = None) -> FastAPI:
     @app.post("/jobs", status_code=201)
     def create_job(body: JobIn):
         quality = {**QUALITY_MODES[body.quality], "mode": body.quality, "device": db.get_setting("render_device", "CPU")}
-        if body.provider == "claude-code":
-            from .ai import ClaudeCodeProvider
-            if not ClaudeCodeProvider().available():
-                raise HTTPException(422, "Claude Code CLI is not installed (command 'claude' not found).")
+        if body.provider != "rule-based":
+            problems = load_provider(body.provider).problems()
+            if problems:
+                raise HTTPException(422, " ".join(problems))
             return jobs.submit(None, body.project, provider=body.provider, prompt=body.prompt, style=body.style, export_target=body.export_target, quality=quality)
         try:
             spec = planner.plan(body.prompt, body.style, body.export_target)
@@ -159,22 +178,58 @@ def create_app(data: Path | None = None) -> FastAPI:
         from .ops import LIMITS, MATERIAL_PRESETS, OPS
         return {"ops": OPS, "material_presets": MATERIAL_PRESETS, "limits": LIMITS}
 
+    @app.get("/providers")
+    def list_providers():
+        return [prov_mod.describe(load_provider(pid), secrets_store.has_secret(db, pid)) for pid in prov_mod.PROVIDER_CLASSES]
+
+    @app.put("/providers/{provider_id}")
+    def configure_provider(provider_id: str, body: ProviderConfigIn):
+        if provider_id not in prov_mod.PROVIDER_CLASSES:
+            raise HTTPException(404, "Unknown provider")
+        cfg = dict(db.get_setting(f"provider:{provider_id}", {}) or {})
+        if body.model is not None:
+            cfg["model"] = body.model.strip() or None
+        if body.base_url is not None:
+            url = body.base_url.strip().rstrip("/")
+            if url and not re.fullmatch(r"https?://(127\.0\.0\.1|localhost|\[::1\]|[a-zA-Z0-9.-]+)(:\d{1,5})?", url):
+                raise HTTPException(422, "Base URL must look like http://127.0.0.1:11434")
+            cfg["base_url"] = url or None
+        db.set_setting(f"provider:{provider_id}", cfg)
+        if body.api_key is not None:
+            if not prov_mod.PROVIDER_CLASSES[provider_id]().needs_key:
+                raise HTTPException(422, "This provider does not use an API key (it uses its own sign-in).")
+            try:
+                secrets_store.set_secret(db, provider_id, body.api_key.strip())
+            except secrets_store.SecretStoreError as exc:
+                raise HTTPException(422, str(exc)) from exc
+        return prov_mod.describe(load_provider(provider_id), secrets_store.has_secret(db, provider_id))
+
+    @app.get("/providers/{provider_id}/models")
+    def provider_models(provider_id: str):
+        if provider_id not in prov_mod.PROVIDER_CLASSES:
+            raise HTTPException(404, "Unknown provider")
+        return load_provider(provider_id).list_models()
+
     @app.post("/providers/{provider_id}/test")
     def test_provider(provider_id: str):
-        """Explicit, user-triggered connection test: sends one tiny request through the provider."""
-        if provider_id != "claude-code":
+        """Explicit, user-triggered connection test: sends one tiny structured request through the provider."""
+        if provider_id not in prov_mod.PROVIDER_CLASSES:
             raise HTTPException(404, "Unknown provider")
+        import tempfile
         import threading
-
-        from .ai import ClaudeCodeProvider, ProviderError
-        prov = ClaudeCodeProvider(model=db.get_setting("claude_model"))
+        prov = load_provider(provider_id)
+        problems = prov.problems()
+        if problems:
+            return {"ok": False, "error": " ".join(problems), "seconds": 0}
         schema = {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"], "additionalProperties": False}
         t0 = time.time()
-        try:
-            data, meta = prov.structured("Reply with ok=true.", "Connection test.", schema, root, 90, threading.Event())
-        except ProviderError as exc:
-            return {"ok": False, "error": str(exc), "seconds": round(time.time() - t0, 1)}
-        return {"ok": bool(data.get("ok")), "seconds": round(time.time() - t0, 1), "meta": meta}
+        with tempfile.TemporaryDirectory(dir=root / "jobs") as tmp:
+            try:
+                data, meta = prov.structured("You are a connection test. Reply with ok = true.", "Connection test: return {\"ok\": true}.",
+                                             schema, Path(tmp), 120, threading.Event())
+            except (prov_mod.ProviderError, prov_mod.ProviderCanceled) as exc:
+                return {"ok": False, "error": str(exc), "seconds": round(time.time() - t0, 1)}
+        return {"ok": bool(data.get("ok")), "seconds": round(time.time() - t0, 1), "meta": {k: v for k, v in meta.items() if k != "usage"}}
 
     @app.get("/jobs")
     def list_jobs(limit: int = Query(50, ge=1, le=500)):

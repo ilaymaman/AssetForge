@@ -4,7 +4,7 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 import { useApp, PROVIDERS, PROVIDER_LABEL, STYLES, EXPORT_TARGETS, type PageId, type StyleId } from '../lib/store'
-import { useEngineStatus } from '../lib/engine'
+import { useEngine, useEngineStatus } from '../lib/engine'
 import { Dropdown, Tooltip, ease } from './ui'
 
 export const NAV: { id: PageId; label: string; icon: typeof Home; key: string }[] = [
@@ -63,6 +63,12 @@ function StyleIcon({ id }: { id: StyleId }) {
 
 export function TopBar({ onMenu }: { onMenu: () => void }) {
   const app = useApp()
+  const { providers } = useEngine()
+  const providerLabel = (v: (typeof PROVIDERS)[number]) => {
+    const info = providers.find((p) => p.id === v)
+    const ready = v === 'rule-based' || info?.ready
+    return <span className="flex items-center gap-2"><span className={`size-1.5 shrink-0 rounded-full ${ready ? 'bg-emerald-400' : 'bg-ink-500'}`} />{PROVIDER_LABEL[v]}</span>
+  }
   const [naming, setNaming] = useState(false)
   const [draft, setDraft] = useState('')
   return (
@@ -112,7 +118,7 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
 
       <div className="ml-auto flex items-center gap-2 sm:gap-2.5">
         <div className="hidden items-center gap-2.5 lg:flex">
-          <Dropdown label="Provider" icon={<Box />} value={app.provider} options={PROVIDERS} onChange={app.setProvider} renderOption={(v) => PROVIDER_LABEL[v]} align="right" className="w-[160px] 2xl:w-[245px]" />
+          <Dropdown label="Provider" icon={<Box />} value={app.provider} options={PROVIDERS} onChange={app.setProvider} renderOption={providerLabel} align="right" className="w-[160px] 2xl:w-[245px]" />
           <Dropdown
             label="Style"
             icon={<Sparkles />}

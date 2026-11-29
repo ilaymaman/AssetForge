@@ -5,7 +5,7 @@ AI planners return a **model plan** (JSON). `validate_plan()` checks it against 
 
 ## Process isolation
 - Blender runs as a separate background process with `--factory-startup` (no user add-ons or preferences). It gets a minimal environment, uses the job folder as its working directory, has a hard timeout, and is killed on cancel.
-- Claude Code runs with all tools disabled (`--tools ""`), with no session persistence, inside the job folder, and is killed on cancel or timeout.
+- AI CLIs run inside the job folder and are killed on cancel or timeout. Claude Code runs with tools disabled. Codex runs with `--sandbox read-only`. Antigravity runs with `--sandbox` and slash commands disabled. Only their JSON answer is used.
 - **Known limitation:** neither process is restricted at the operating-system level (no filesystem or network sandbox). This is acceptable for now only because the code they run is fixed, reviewed code and not generated code. Executing generated scripts would require real OS isolation first.
 
 ## Local API
@@ -15,4 +15,6 @@ AI planners return a **model plan** (JSON). `validate_plan()` checks it against 
 - **Not built yet:** a per-request auth token, planned for when the Electron shell can pass it securely.
 
 ## Credentials
-None are stored. Provider authentication stays inside each CLI.
+- Subscription CLIs (Claude Code, Codex, Antigravity, Gemini) authenticate themselves. AssetForge never reads, copies or stores their credentials.
+- **API keys (OpenRouter)** are encrypted with Windows DPAPI (CryptProtectData, current-user scope, app-specific entropy) and stored in the engine database. They are never returned by any endpoint, never logged, and never placed in prompts. Tests check that a saved key appears nowhere in `/providers` or `/system`. On non-Windows systems, storing keys is refused.
+- The Ollama base URL must be a plain http(s) host:port URL.
