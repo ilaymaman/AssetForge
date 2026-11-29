@@ -115,6 +115,20 @@ MIGRATIONS: list[tuple[int, str]] = [
         """,
     ),
     (
+        8,
+        """
+        CREATE TABLE IF NOT EXISTS roblox_plugins (
+            id TEXT PRIMARY KEY, label TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, created_at REAL NOT NULL,
+            last_seen REAL, revoked INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS roblox_uploads (
+            id TEXT PRIMARY KEY, asset_id TEXT NOT NULL, version INTEGER NOT NULL, display_name TEXT NOT NULL,
+            status TEXT NOT NULL, source TEXT NOT NULL, requested_at REAL NOT NULL, decided_at REAL,
+            operation_id TEXT, roblox_asset_id TEXT, moderation TEXT, error TEXT
+        );
+        """,
+    ),
+    (
         6,
         """
         CREATE TABLE IF NOT EXISTS workflows (

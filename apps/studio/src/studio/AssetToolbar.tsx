@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { Check, Copy, Download, Layers3, MoreHorizontal, Trash2, Wand2, X } from 'lucide-react'
+import { Check, Copy, Download, Gamepad2, Layers3, MoreHorizontal, Trash2, Wand2, X } from 'lucide-react'
+import { RobloxUploadBody } from '../components/Roblox'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Tooltip, ease, toast } from '../components/ui'
 import { api, EngineError, fileUrl, isBusy, useEngine, type Asset } from '../lib/engine'
@@ -41,7 +42,7 @@ function Btn({ label, onClick, children, active, tone }: { label: string; onClic
 export function AssetToolbar({ asset }: { asset: Asset }) {
   const engine = useEngine()
   const app = useApp()
-  const [open, setOpen] = useState<null | 'modify' | 'reskin' | 'reject' | 'more'>(null)
+  const [open, setOpen] = useState<null | 'modify' | 'reskin' | 'reject' | 'more' | 'roblox'>(null)
   const [instruction, setInstruction] = useState('')
   const [feedback, setFeedback] = useState(asset.feedback ?? '')
   const [variants, setVariants] = useState<string[]>([])
@@ -114,6 +115,12 @@ export function AssetToolbar({ asset }: { asset: Asset }) {
           </div>
           <button disabled={busy || !picked.length} onClick={() => run(() => engine.reskin(asset.id, picked, app.settings.quality), `${picked.length} variant${picked.length > 1 ? 's' : ''} queued`)}
             className="btn-forge mt-2 h-9 w-full text-[13px]">Create {picked.length} variant{picked.length === 1 ? '' : 's'}</button>
+        </Popover>
+      </div>
+      <div className="relative">
+        <Btn label="Send to Roblox" onClick={() => setOpen(open === 'roblox' ? null : 'roblox')}><Gamepad2 size={16} /></Btn>
+        <Popover open={open === 'roblox'} onClose={close} width={330}>
+          <RobloxUploadBody asset={asset} onDone={close} />
         </Popover>
       </div>
       <div className="relative">

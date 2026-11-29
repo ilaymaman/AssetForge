@@ -217,6 +217,8 @@ export function EngineProvider({ children }: { children: ReactNode }) {
             })
             setAssetRev((r) => r + 1)
           }).catch(() => {})
+        } else if (e.type === 'roblox') {
+          window.dispatchEvent(new CustomEvent('assetforge:roblox', { detail: e }))
         } else if (e.type === 'asset_deleted') {
           setAssets((as) => as.filter((x) => x.id !== e.asset_id))
           setSelectedId((cur) => (cur === e.asset_id ? null : cur))

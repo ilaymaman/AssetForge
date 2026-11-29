@@ -39,7 +39,9 @@ class TokenAuth:
         self.token = token
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] in ("http", "websocket") and scope.get("path") != "/health" and scope.get("method") != "OPTIONS":
+        # /roblox/plugin/* is authenticated separately with scoped, revocable plugin tokens (see roblox_api.py)
+        path = scope.get("path") or ""
+        if scope["type"] in ("http", "websocket") and path != "/health" and not path.startswith("/roblox/plugin/") and scope.get("method") != "OPTIONS":
             from urllib.parse import parse_qs
             headers = {k.decode().lower(): v.decode() for k, v in scope.get("headers", [])}
             supplied = headers.get("x-assetforge-token") or (parse_qs(scope.get("query_string", b"").decode()).get("t") or [""])[0]
@@ -268,6 +270,11 @@ def create_app(data: Path | None = None) -> FastAPI:
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
     app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS, allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Content-Type", "X-AssetForge-Token"])
     app.state.db, app.state.jobs, app.state.hub = db, jobs, hub
+    from . import roblox_api
+    from .roblox import RobloxBridge
+    roblox_bridge = RobloxBridge(db, root / "exports", hub.publish)
+    app.state.roblox = roblox_bridge
+    roblox_api.register(app, db, roblox_bridge, hub.publish)
 
     # ---------------------------------------------------------------- system
     @app.get("/health")

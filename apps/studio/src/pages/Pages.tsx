@@ -8,6 +8,7 @@ import { api, desktop, useEngine, useSystemInfo, ENGINE_URL, EngineError } from 
 import { STYLES, useApp, PROVIDERS, PROVIDER_LABEL } from '../lib/store'
 import { AssetCard } from '../studio/StudioPage'
 import { ProvidersPanel } from './ProvidersPanel'
+import { RobloxPanel } from '../components/Roblox'
 import { BatchDialog } from './BatchDialog'
 
 function PageHead({ title, subtitle, action }: { title: string; subtitle: string; action?: ReactNode }) {
@@ -244,6 +245,7 @@ export function SettingsPage() {
         </Panel>
 
         <ProvidersPanel />
+        <RobloxPanel />
 
         <Panel delay={0.1} className="p-4">
           <PanelHeader icon={<Settings2 />} title="Generation Defaults" />

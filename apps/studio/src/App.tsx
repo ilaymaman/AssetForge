@@ -8,6 +8,7 @@ import { DashboardPage, LibraryPage, SettingsPage } from './pages/Pages'
 import { AgentsPage } from './pages/AgentsPage'
 import { WorkflowsPage } from './pages/WorkflowsPage'
 import { StylesPage } from './pages/StylesPage'
+import { RobloxApprovals } from './components/Roblox'
 import { KnowledgePage } from './pages/KnowledgePage'
 import { StudioPage } from './studio/StudioPage'
 
@@ -63,6 +64,7 @@ function Layout() {
         </main>
       </div>
       <Toaster />
+      <RobloxApprovals />
     </div>
   )
 }
