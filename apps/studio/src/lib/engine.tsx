@@ -20,7 +20,7 @@ const WS_URL = withToken(ENGINE_URL.replace(/^http/, 'ws') + '/ws')
 
 export type EngineStatus = 'checking' | 'online' | 'offline'
 export type StageState = 'pending' | 'running' | 'done' | 'skipped' | 'failed' | 'canceled'
-export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled'
+export type JobStatus = 'queued' | 'running' | 'waiting' | 'succeeded' | 'failed' | 'canceled'
 
 export interface Job {
   id: string
@@ -147,7 +147,7 @@ interface EngineState {
   activeJob: Job | null
   selectedAsset: Asset | null
   selectAsset: (id: string | null) => void
-  submit: (body: { prompt: string; style: string; export_target: string; project: string; provider: string; quality: string; triangles?: number; materials?: number; size?: [number, number, number] }) => Promise<Job>
+  submit: (body: { references?: string[]; prompt: string; style: string; export_target: string; project: string; provider: string; quality: string; triangles?: number; materials?: number; size?: [number, number, number] }) => Promise<Job>
   cancel: (id: string) => Promise<void>
   toggleFavorite: (a: Asset) => Promise<void>
   patchAsset: (id: string, body: Partial<Pick<Asset, 'status' | 'feedback' | 'tags' | 'collection' | 'name'>>) => Promise<void>
@@ -314,7 +314,7 @@ export function useSystemInfo(deps: unknown[] = []) {
   return { info, error }
 }
 
-export const isBusy = (j: Job | null) => !!j && (j.status === 'queued' || j.status === 'running')
+export const isBusy = (j: Job | null) => !!j && (j.status === 'queued' || j.status === 'running' || j.status === 'waiting')
 
 /** Full asset detail (versions, children) refetched whenever the engine reports a change. */
 export function useAssetDetail(id: string | null | undefined) {

@@ -50,6 +50,9 @@ def main():
         obj, _plan = builder.build(spec["plan"], spec["category"].capitalize()[:40] or "Asset", log=log)
         geometry.origin_to_bottom_center(obj)
         geometry.shade(obj, flat=bool(spec["style_params"]["flat"]), sharp_angle_deg=float(spec["style_params"].get("sharp_angle", 40)))
+        if spec["style_params"].get("voxel"):
+            n = geometry.voxelize(obj, int(spec["style_params"]["voxel"]))
+            log(f"Voxelized into {n:,} voxels")
     cons = spec.get("constraints") or {}
     if cons.get("size") and not source_blend:
         factor = geometry.fit_to_size(obj, cons["size"])

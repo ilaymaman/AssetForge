@@ -54,6 +54,21 @@ bm.to_mesh(o.data); bm.free()
 results["hole"] = status(o, "non_manifold_edges")
 
 o = fresh_cube()
+bm = bmesh.new(); bm.from_mesh(o.data)
+bm.edges.ensure_lookup_table()
+bm.verts.ensure_lookup_table()
+v0 = bm.verts[0]
+bmesh.ops.split_edges(bm, edges=list(v0.link_edges)[:2], verts=[v0])  # seam path through v0: unwelded, piece stays connected
+bm.to_mesh(o.data); bm.free()
+results["unwelded_seam"] = status(o, "duplicate_vertices")
+
+o = fresh_cube()
+bm = bmesh.new(); bm.from_mesh(o.data)
+bmesh.ops.create_cube(bm, size=1.0, matrix=__import__("mathutils").Matrix.Translation((1.0, 0, 0)))  # separate cube touching face-to-face
+bm.to_mesh(o.data); bm.free()
+results["touching_parts"] = status(o, "duplicate_vertices")
+
+o = fresh_cube()
 o.data.materials.clear()
 results["no_material"] = status(o, "materials_assigned")
 

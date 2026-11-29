@@ -1,12 +1,11 @@
 import { AnimatePresence, motion } from 'motion/react'
 import {
-  Activity, Box, Bot, Brush, Cpu, FolderOpen, Gauge, Plus, Search, Settings2, Sparkles, Workflow, Server, BookOpen, Wand2, ArrowRight,
+  Activity, Box, Brush, Cpu, FolderOpen, Gauge, Plus, Search, Settings2, Sparkles, Workflow, Server, BookOpen, Wand2, ArrowRight,
 } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Panel, PanelHeader, Dropdown, toast } from '../components/ui'
 import { api, desktop, useEngine, useSystemInfo, ENGINE_URL, EngineError } from '../lib/engine'
 import { STYLES, useApp, PROVIDERS, PROVIDER_LABEL } from '../lib/store'
-import { StyleThumb } from '../studio/StyleThumbs'
 import { AssetCard } from '../studio/StudioPage'
 import { ProvidersPanel } from './ProvidersPanel'
 import { BatchDialog } from './BatchDialog'
@@ -192,161 +191,6 @@ export function LibraryPage() {
           {status === 'offline' ? 'Engine offline — start it to load the library.' : assets.length ? 'No assets match these filters.' : 'No assets yet. Generate one in the Studio.'}
         </div>
       )}
-    </div>
-  )
-}
-
-const DEFAULT_PIPELINE = ['Text Prompt', 'Asset Planning', 'Concept Image', 'Human Approval', 'Blender Modeling', 'Materials', 'Render', 'Technical QA', 'Export']
-
-export function WorkflowsPage() {
-  const [sel, setSel] = useState(0)
-  return (
-    <div className="space-y-4 p-4 md:p-6">
-      <PageHead title="Workflows" subtitle="Reusable node-based production pipelines" action={
-        <button onClick={() => toast({ title: 'Workflow editor', body: 'The node editor (React Flow) is planned for Milestone 7.' })} className="chip flex h-10 items-center gap-2 px-4 text-[13.5px]"><Plus size={16} /> New Workflow</button>
-      } />
-      <Panel className="p-4">
-        <PanelHeader icon={<Workflow />} title="Text-to-3D Prop" subtitle="Default template · preview of the pipeline graph" />
-        <div className="grid-floor mt-4 overflow-x-auto rounded-xl border border-white/[0.05] p-6">
-          <div className="flex min-w-max items-center">
-            {DEFAULT_PIPELINE.map((n, i) => (
-              <div key={n} className="flex items-center">
-                <motion.button
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.06 * i }}
-                  whileHover={{ y: -3 }}
-                  onClick={() => setSel(i)}
-                  className={`chip w-[132px] p-3 text-left ${sel === i ? '!border-forge-500/70 shadow-[0_0_20px_-6px_rgba(245,165,36,0.6)]' : ''}`}
-                >
-                  <span className="text-[10.5px] uppercase tracking-wider text-ink-400">Node {i + 1}</span>
-                  <span className="mt-1 block text-[13px] font-medium">{n}</span>
-                </motion.button>
-                {i < DEFAULT_PIPELINE.length - 1 && (
-                  <svg width="34" height="12" className="shrink-0"><motion.path d="M0 6h30" stroke="#f5a524" strokeOpacity=".5" strokeWidth="1.5" strokeDasharray="4 4" animate={{ strokeDashoffset: [8, 0] }} transition={{ repeat: Infinity, duration: 0.8, ease: 'linear' }} /><path d="M28 2l5 4-5 4" fill="none" stroke="#f5a524" strokeOpacity=".6" /></svg>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      </Panel>
-    </div>
-  )
-}
-
-const AGENTS = [
-  { name: 'Art Director', role: 'Interprets intent, defines shape, color and material direction.' },
-  { name: 'Concept Artist', role: 'Produces concepts, orthographic sheets and variations.' },
-  { name: '3D Artist', role: 'Plans and executes Blender modeling with the toolkit.' },
-  { name: 'Texture Artist', role: 'Materials, UVs, PBR maps and reskins.' },
-  { name: 'Technical Artist', role: 'Topology, budgets, pivots, scale and export prep.' },
-  { name: 'Quality Inspector', role: 'Reviews renders against concept and style.' },
-  { name: 'Knowledge Manager', role: 'Records approved techniques and project knowledge.' },
-  { name: 'Workflow Supervisor', role: 'Coordinates stages, approvals and retry limits.' },
-]
-
-export function AgentsPage() {
-  return (
-    <div className="space-y-4 p-4 md:p-6">
-      <PageHead title="Agents" subtitle="Specialized AI production agents" />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {AGENTS.map((a, i) => (
-          <Panel key={a.name} delay={0.04 * i} className="group p-4 transition-transform duration-300 hover:-translate-y-1">
-            <div className="flex items-center gap-3">
-              <div className="grid size-10 place-items-center rounded-xl border border-forge-500/30 bg-forge-500/10 text-forge-400 transition-transform group-hover:scale-110"><Bot size={19} /></div>
-              <div>
-                <p className="font-medium">{a.name}</p>
-                <p className="text-[11.5px] text-ink-400">{a.name === '3D Artist' ? 'Active · Claude Code CLI planner' : 'Not implemented yet'}</p>
-              </div>
-            </div>
-            <p className="mt-3 text-[13px] leading-snug text-ink-300">{a.role}</p>
-          </Panel>
-        ))}
-      </div>
-      <SkillLibrary />
-    </div>
-  )
-}
-
-interface SkillInfo { id: string; name: string; version: string; description: string; categories: string[]; styles: string[]; tags: string[]; toolkit_ops: string[] }
-
-function SkillLibrary() {
-  const { status } = useEngine()
-  const { style } = useApp()
-  const [skills, setSkills] = useState<SkillInfo[]>([])
-  const [q, setQ] = useState('stylized treasure chest with gold trim')
-  const [picked, setPicked] = useState<{ id: string; reasons: string[] }[]>([])
-  useEffect(() => { if (status === 'online') api<SkillInfo[]>('/skills').then(setSkills).catch(() => {}) }, [status])
-  useEffect(() => {
-    if (status !== 'online' || !q.trim()) { setPicked([]); return }
-    const t = setTimeout(() => {
-      api<{ id: string; reasons: string[] }[]>(`/skills/retrieve?prompt=${encodeURIComponent(q)}&style=${style}`).then(setPicked).catch(() => {})
-    }, 250)
-    return () => clearTimeout(t)
-  }, [q, style, status])
-  const pickedIds = new Map(picked.map((p) => [p.id, p.reasons]))
-  return (
-    <Panel delay={0.2} className="p-4">
-      <PanelHeader icon={<BookOpen />} title="Skill Library" subtitle={`${skills.length} skills · agents receive only the relevant ones for each request`} />
-      <label className="panel-inset mt-3 flex h-10 items-center gap-2 px-3">
-        <Search size={15} className="text-ink-400" />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Try a prompt to preview skill retrieval…" className="w-full bg-transparent text-[13px] outline-none placeholder:text-ink-500" />
-        <span className="shrink-0 text-[11px] text-ink-500">style: {style}</span>
-      </label>
-      <div className="mt-3 grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
-        {skills.map((s) => {
-          const reasons = pickedIds.get(s.id)
-          return (
-            <motion.div key={s.id} layout className={`chip p-3 transition-all ${reasons ? '!border-forge-500/60 shadow-[0_0_18px_-8px_rgba(245,165,36,0.7)]' : 'opacity-60'}`}>
-              <div className="flex items-center gap-2">
-                <p className="flex-1 truncate text-[13px] font-medium">{s.name}</p>
-                <span className="text-[10.5px] text-ink-500">v{s.version}</span>
-              </div>
-              <p className="mt-1 line-clamp-2 text-[11.5px] leading-snug text-ink-400">{s.description}</p>
-              {reasons && <p className="mt-1.5 truncate font-mono text-[10.5px] text-forge-300">✓ {reasons.join(' · ')}</p>}
-            </motion.div>
-          )
-        })}
-      </div>
-    </Panel>
-  )
-}
-
-const STYLE_INFO: Record<string, string> = {
-  stylized: 'Chunky silhouettes, soft bevels, warm hand-tuned palettes.',
-  lowpoly: 'Flat-shaded facets, strict triangle budgets, bold shapes.',
-  studded: 'Classic Roblox studs, plastic materials, blocky forms.',
-  realistic: 'PBR materials, measured proportions, surface wear.',
-  simulator: 'Bright, readable, oversized props built for progression tiers.',
-}
-
-export function StylesPage() {
-  const { style, setStyle } = useApp()
-  return (
-    <div className="space-y-4 p-4 md:p-6">
-      <PageHead title="Styles" subtitle="Art direction that drives planning, geometry, materials and QA" action={
-        <button onClick={() => toast({ title: 'Custom styles', body: 'The custom style editor is planned for Milestone 4.' })} className="chip flex h-10 items-center gap-2 px-4 text-[13.5px]"><Brush size={16} /> New Style</button>
-      } />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {STYLES.map((s, i) => (
-          <Panel key={s.id} delay={0.05 * i} className={`group cursor-pointer overflow-hidden transition-all duration-300 hover:-translate-y-1 ${style === s.id ? '!border-forge-500/60' : ''}`}>
-            <button onClick={() => setStyle(s.id)} className="w-full text-left">
-              <div className="grid-floor relative grid h-40 place-items-center border-b border-white/[0.05] bg-gradient-to-b from-ink-800 to-ink-900">
-                <div className="absolute size-28 rounded-full bg-forge-500/10 blur-2xl transition-opacity group-hover:opacity-100" />
-                <span className="relative transition-transform duration-500 group-hover:scale-110 group-hover:-rotate-3"><StyleThumb id={s.id} size={96} /></span>
-              </div>
-              <div className="p-4">
-                <div className="flex items-center justify-between">
-                  <p className="font-semibold">{s.label}</p>
-                  {style === s.id && <span className="rounded-full bg-forge-500/15 px-2 py-0.5 text-[11px] text-forge-300">Active</span>}
-                </div>
-                <p className="mt-1 text-[13px] text-ink-300">{STYLE_INFO[s.id]}</p>
-                <p className="mt-2 text-[11.5px] text-ink-500">Reference images: collection pending</p>
-              </div>
-            </button>
-          </Panel>
-        ))}
-      </div>
     </div>
   )
 }

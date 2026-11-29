@@ -90,6 +90,11 @@ class LookDev:
         r = _n(self.nt, "ShaderNodeValToRGB", loc)
         r.color_ramp.elements[0].position, r.color_ramp.elements[0].color = p0, c0
         r.color_ramp.elements[1].position, r.color_ramp.elements[1].color = p1, c1
+        if self.look.get("posterize"):
+            # painted look: flat bands of tone instead of smooth noise (hand-painted brush shading)
+            r.color_ramp.interpolation = "CONSTANT"
+            mid = r.color_ramp.elements.new((p0 + p1) / 2)
+            mid.color = tuple((a_ + b_) / 2 for a_, b_ in zip(c0, c1))
         self.link(fac, r.inputs["Fac"])
         return r.outputs["Color"]
 

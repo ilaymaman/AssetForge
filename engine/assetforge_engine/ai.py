@@ -98,6 +98,11 @@ STYLE_BRIEF = {
     "studded": "Classic studded brick: boxy forms, studs on flat tops (stud_grid), all plastic materials, small bevels, flat shading.",
     "realistic": "Realistic: real-world dimensions, thin hardware, subtle bevels, muted physically based materials, 32+ segments on round parts.",
     "simulator": "Roblox simulator: oversized, 1.3x chunky, thick bevels, saturated high-contrast colors, a focal gem/glow.",
+    "cartoon": "Cartoon: exaggerated squash-and-stretch proportions, very rounded 2-3 cm bevels, bold saturated flat colors, playful oversized details.",
+    "stylized_realism": "Stylized realism: believable proportions and materials with slightly simplified, readable forms; moderate bevels, natural palette.",
+    "scifi": "Sci-fi: clean hard-surface panels, chamfered edges, white/grey plates with dark recesses, glowing cyan emissive accents, no wood.",
+    "handpainted": "Hand-painted: stylized chunky forms whose detail lives in painted texture: strong painted edge highlights, soft gradients, warm palette.",
+    "voxel": "Voxel: the finished model is converted to cubic voxels; design bold, simple, chunky forms with large color regions (small details disappear).",
 }
 
 SYSTEM = """You are the 3D Artist agent of AssetForge, a game-asset production tool. You design props by writing a MODEL PLAN:
@@ -198,34 +203,67 @@ def constraints_text(c: dict | None) -> str:
     return "\n".join(lines) + "\n"
 
 
+STYLE_ANALYSIS_SYSTEM = """You are the Art Director agent of AssetForge. Study the attached reference images of game props and extract the
+shared visual style so other agents can reproduce it. Be concrete (shapes, proportions, bevel sizes, materials, texture treatment).
+Palette: 3-8 dominant colors as #rrggbb. Return ONLY the JSON object."""
+
+
+def style_analysis_schema() -> dict:
+    lst = {"type": "array", "items": {"type": "string"}}
+    keys = ["summary", "shape_language", "silhouette", "proportions", "bevels", "materials", "textures", "palette", "positive", "negative"]
+    return {"type": "object", "additionalProperties": False, "required": keys,
+            "properties": {"summary": {"type": "string"}, "shape_language": {"type": "string"}, "silhouette": {"type": "string"},
+                           "proportions": {"type": "string"}, "bevels": {"type": "string"}, "materials": {"type": "string"},
+                           "textures": {"type": "string"}, "palette": lst, "positive": lst, "negative": lst}}
+
+
 class AIPlanner:
-    def __init__(self, provider: Provider, max_attempts: int = 3, timeout_s: float = 300):
+    def __init__(self, provider: Provider, max_attempts: int = 3, timeout_s: float = 300, agent: dict | None = None, skills: list | None = None):
         self.provider = provider
-        self.max_attempts = max_attempts
+        self.agent = agent or {}
+        self.max_attempts = int(self.agent.get("retry_limit") or max_attempts)
         self.timeout_s = timeout_s
+        self.skills = skills  # None = built-in library
+
+    def _system(self, default: str) -> str:
+        return (self.agent.get("instructions") or "").strip() or default
+
+    def _retrieve(self, prompt, style, target, category=None):
+        from .skills import retrieve as _retrieve
+        picked = _retrieve(prompt, style, stage="plan", target=target, category=category, limit=5, skills=self.skills)
+        forced = [sid for sid in self.agent.get("skills", []) if sid not in {s.id for s, _, _ in picked}]
+        if forced and self.skills is not None:
+            by_id = {s.id: s for s in self.skills}
+            picked += [(by_id[sid], 0.0, ["assigned to agent"]) for sid in forced if sid in by_id and by_id[sid].manifest.get("enabled", True)]
+        return picked
 
     @property
     def id(self) -> str:
         return f"ai:{self.provider.id}"
 
     def plan(self, prompt: str, style: str, target: str, work: Path, cancel: threading.Event, log: Callable[[str, str], None],
-             constraints: dict | None = None) -> AssetSpec:
+             constraints: dict | None = None, art_direction: str | None = None, references: list[Path] | None = None) -> AssetSpec:
         if style not in STYLE_PARAMS:
             raise ProviderError(f"Unknown style '{style}'.")
         problems = self.provider.problems()
         if problems:
             raise ProviderError(" ".join(problems))
         strict = bool(getattr(self.provider, "strict", False))
-        picked = retrieve(prompt, style, stage="plan", target=target, limit=5)
+        picked = self._retrieve(prompt, style, target)
         log("info", "Retrieved skills: " + ", ".join(f"{s.id} ({', '.join(r)})" for s, _, r in picked))
         skills_text = "\n\n".join(f"## Skill: {s.name} (v{s.manifest.get('version', '1')})\n{s.doc.strip()}" for s, _, _ in picked)
         model = f" · model {self.provider.config.model}" if self.provider.config.model else ""
         feedback = None
         for attempt in range(1, self.max_attempts + 1):
-            text = build_prompt(prompt, style, target, skills_text, feedback, strict) + constraints_text(constraints)
-            (work / f"ai_prompt_{attempt}.md").write_text(SYSTEM + "\n\n" + text, encoding="utf-8")
-            log("info", f"Asking {self.provider.name}{model} for a model plan (attempt {attempt}/{self.max_attempts})…")
-            data, meta = self.provider.structured(SYSTEM, text, plan_schema(strict), work, self.timeout_s, cancel)
+            text = build_prompt(prompt, style, target, skills_text, feedback, strict) + constraints_text(constraints) + (art_direction or "")
+            imgs = [p for p in (references or []) if Path(p).is_file()] if self.provider.sees_images() else []
+            if imgs:
+                text += ("\n# Reference images attached\nMatch the design shown in user references and the look of style references: "
+                         + ", ".join(Path(p).name for p in imgs) + "\n")
+            (work / f"ai_prompt_{attempt}.md").write_text(self._system(SYSTEM) + "\n\n" + text, encoding="utf-8")
+            log("info", f"Asking {self.provider.name}{model} for a model plan (attempt {attempt}/{self.max_attempts}"
+                        + (f", {len(imgs)} reference images" if imgs else "") + ")…")
+            data, meta = self.provider.structured(self._system(SYSTEM), text, plan_schema(strict), work, self.timeout_s, cancel, images=imgs or None)
             (work / f"ai_plan_{attempt}.json").write_text(json.dumps(data, indent=1), encoding="utf-8")
             secs = (meta.get("duration_ms") or 0) / 1000
             log("info", f"Plan received in {secs:.1f} s: {len(data.get('parts') or [])} parts, {len(data.get('materials') or [])} materials")
@@ -258,16 +296,16 @@ class AIPlanner:
             raise ProviderError(" ".join(problems))
         strict = bool(getattr(self.provider, "strict", False))
         style, target = spec["style"], spec["export_target"]
-        picked = retrieve(f"{spec['prompt']} {change}", style, stage="plan", target=target, category=spec.get("category"), limit=5)
+        picked = self._retrieve(f"{spec['prompt']} {change}", style, target, spec.get("category"))
         skills_text = "\n\n".join(f"## Skill: {s.name}\n{s.doc.strip()}" for s, _, _ in picked)
         base = (f"# Original request\n{spec['prompt']}\n\n# Current model plan\n{_plan_for_prompt(spec['plan'], strict)}\n\n"
                 + (f"# Requested change\n{change}\n" if mode == "modify" else f"# Visual review problems to fix\n{change}\n") + REVISE_NOTE)
         feedback = None
         for attempt in range(1, self.max_attempts + 1):
             text = build_prompt(base, style, target, skills_text, feedback, strict)
-            (work / f"ai_{tag}_prompt_{attempt}.md").write_text(SYSTEM + "\n\n" + text, encoding="utf-8")
+            (work / f"ai_{tag}_prompt_{attempt}.md").write_text(self._system(SYSTEM) + "\n\n" + text, encoding="utf-8")
             log("info", f"Asking {self.provider.name} to revise the plan ({mode}, attempt {attempt}/{self.max_attempts})…")
-            data, meta = self.provider.structured(SYSTEM, text, _revision_schema(strict), work, self.timeout_s, cancel)
+            data, meta = self.provider.structured(self._system(SYSTEM), text, _revision_schema(strict), work, self.timeout_s, cancel)
             (work / f"ai_{tag}_plan_{attempt}.json").write_text(json.dumps(data, indent=1), encoding="utf-8")
             raw, decode_errors = normalize_output(data)
             try:
@@ -286,6 +324,17 @@ class AIPlanner:
             return new, summary, ctype
         raise ProviderError(f"The revised plan still failed validation after {self.max_attempts} attempts. Last problems:\n{feedback}")
 
+    # ------------------------------------------------------------------ style analysis (spec §9.4)
+    def analyze_style(self, images: list[Path], work: Path, cancel: threading.Event) -> dict:
+        if not self.provider.sees_images():
+            raise ProviderError(f"{self.provider.name} cannot inspect images.")
+        if not images:
+            raise ProviderError("The style has no reference images to analyze.")
+        text = f"Analyze these {len(images)} reference images ({', '.join(Path(i).name for i in images)}) and describe their shared style."
+        data, _ = self.provider.structured(self._system(STYLE_ANALYSIS_SYSTEM), text, style_analysis_schema(), work, self.timeout_s, cancel, images=images)
+        data["palette"] = [c for c in data.get("palette") or [] if isinstance(c, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", c)][:8]
+        return data
+
     # ------------------------------------------------------------------ visual review
     def review(self, spec: dict, report: dict, images: list[Path], work: Path, cancel: threading.Event,
                log: Callable[[str, str], None], tag: str = "review") -> dict:
@@ -299,9 +348,9 @@ class AIPlanner:
                 f"# Design intent\n{' '.join(spec.get('notes') or [])}\nParts: {', '.join(sorted({p.get('name') or p['op'] for p in spec['plan']['parts']}))[:1500]}\n\n"
                 f"# Technical validation (deterministic, already measured)\n{tech}\n" + ("\n".join(f"- {f}" for f in failing) + "\n" if failing else "")
                 + f"\n# Renders attached\n{names}. The wireframe render (if present) shows topology only.\n")
-        (work / f"ai_{tag}_prompt.md").write_text(REVIEW_SYSTEM + "\n\n" + text, encoding="utf-8")
+        (work / f"ai_{tag}_prompt.md").write_text(self._system(REVIEW_SYSTEM) + "\n\n" + text, encoding="utf-8")
         log("info", f"{self.provider.name} is inspecting {len(images)} renders…")
-        data, meta = self.provider.structured(REVIEW_SYSTEM, text, review_schema(), work, self.timeout_s, cancel, images=images)
+        data, meta = self.provider.structured(self._system(REVIEW_SYSTEM), text, review_schema(), work, self.timeout_s, cancel, images=images)
         (work / f"ai_{tag}.json").write_text(json.dumps(data, indent=1), encoding="utf-8")
         issues = [i for i in data.get("issues") or [] if isinstance(i, dict)]
         scores = {k: max(0.0, min(10.0, float((data.get("scores") or {}).get(k, 0) or 0))) for k in REVIEW_CRITERIA}

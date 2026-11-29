@@ -34,7 +34,7 @@ class FakeProvider(prov_mod.Provider):
     def problems(self):
         return []
 
-    def structured(self, system, prompt, schema, cwd, timeout, cancel):
+    def structured(self, system, prompt, schema, cwd, timeout, cancel, images=None):
         FakeProvider.calls.append(prompt)
         step = FakeProvider.script.pop(0)
         if step == "hang":

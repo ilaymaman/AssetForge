@@ -144,3 +144,14 @@ body {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
 }
+
+/* React Flow — dark theme to match the studio */
+.react-flow { background: transparent; --xy-edge-stroke-default: #f5a52499; }
+.react-flow__controls { box-shadow: none; border-radius: 10px; overflow: hidden; border: 1px solid rgb(255 255 255 / 0.08); }
+.react-flow__controls-button { background: #1c1d24; border-bottom: 1px solid rgb(255 255 255 / 0.06); color: #c4c5cd; fill: #c4c5cd; }
+.react-flow__controls-button:hover { background: #23242c; }
+.react-flow__minimap { border-radius: 10px; border: 1px solid rgb(255 255 255 / 0.08); }
+.react-flow__node { font-family: var(--font-sans); }
+.react-flow__edge.selected .react-flow__edge-path { stroke: #ffd27f !important; }
+.react-flow__handle { transition: transform .15s; }
+.react-flow__handle:hover { transform: scale(1.4); }

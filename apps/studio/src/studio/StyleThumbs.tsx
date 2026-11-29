@@ -2,6 +2,8 @@ import type { StyleId } from '../lib/store'
 
 /** Small original isometric illustrations for each built-in style. */
 export function StyleThumb({ id, size = 46 }: { id: StyleId; size?: number }) {
+  const known = ['stylized', 'lowpoly', 'studded', 'realistic', 'simulator', 'cartoon', 'stylized_realism', 'scifi', 'handpainted', 'voxel']
+  if (!known.includes(id)) id = 'stylized'
   const common = { width: size, height: size, viewBox: '0 0 48 48' }
   switch (id) {
     case 'stylized':
@@ -43,6 +45,47 @@ export function StyleThumb({ id, size = 46 }: { id: StyleId; size?: number }) {
           <path d="M27 23 38 17l3 13-14 9Z" fill="#55575e" />
           <path d="M8 31 13 17l14 6v16Z" fill="#8a8c93" />
           <path d="M16 20l4 3m6-8 3 4m3 8 3-2" stroke="#4b4c52" strokeWidth=".8" />
+        </svg>
+      )
+    case 'cartoon':
+      return (
+        <svg {...common}>
+          <ellipse cx="24" cy="30" rx="16" ry="12" fill="#d98a3d" />
+          <ellipse cx="24" cy="22" rx="16" ry="11" fill="#f0a24f" />
+          <rect x="21" y="24" width="6" height="8" rx="2" fill="#ffd23f" />
+        </svg>
+      )
+    case 'stylized_realism':
+      return (
+        <svg {...common}>
+          <path d="M24 9 39 17v15L24 40 9 32V17Z" fill="#5a3c24" />
+          <path d="M24 9 39 17 24 25 9 17Z" fill="#8a6542" />
+          <path d="M9 21 24 29 39 21" stroke="#9aa0a6" strokeWidth="2" fill="none" />
+        </svg>
+      )
+    case 'scifi':
+      return (
+        <svg {...common}>
+          <path d="M24 8 40 17v15L24 41 8 32V17Z" fill="#c9ced6" />
+          <path d="M24 8 40 17 24 26 8 17Z" fill="#eef1f5" />
+          <path d="M24 26v15" stroke="#38e1ff" strokeWidth="2" />
+          <circle cx="24" cy="17" r="2.5" fill="#38e1ff" />
+        </svg>
+      )
+    case 'handpainted':
+      return (
+        <svg {...common}>
+          <path d="M24 9 39 17v15L24 40 9 32V17Z" fill="#8f4424" />
+          <path d="M24 9 39 17 24 25 9 17Z" fill="#c8673a" />
+          <path d="M9 17 24 25 39 17" stroke="#ffd27f" strokeWidth="1.6" fill="none" />
+        </svg>
+      )
+    case 'voxel':
+      return (
+        <svg {...common}>
+          {[[16, 14], [24, 14], [32, 14], [16, 22], [24, 22], [32, 22], [20, 30], [28, 30]].map(([x, y], i) => (
+            <rect key={i} x={x - 4} y={y - 4} width="8" height="8" fill={i % 3 === 0 ? '#e8b923' : '#b07a45'} stroke="#7a5230" strokeWidth="0.6" />
+          ))}
         </svg>
       )
     case 'simulator':

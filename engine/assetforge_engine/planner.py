@@ -13,7 +13,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 Category = Literal["chest", "crate", "barrel", "sword", "potion"]
-StyleId = Literal["stylized", "lowpoly", "studded", "realistic", "simulator"]
+StyleId = Literal["stylized", "lowpoly", "studded", "realistic", "simulator", "cartoon", "stylized_realism", "scifi", "handpainted", "voxel"]
 
 CATEGORY_KEYWORDS: dict[str, list[str]] = {
     "chest": ["chest", "treasure", "loot box", "coffer"],
@@ -42,6 +42,16 @@ STYLE_PARAMS: dict[str, dict] = {
     "studded":   {"bevel_abs": 0.004, "bevel_segments": 1, "flat": True,  "sharp_angle": 40, "circle": 12, "studs": True,  "rivets": False, "plank_mult": 0.7, "band_scale": 1.1, "arc_segments": 1, "lid_ratio": 0.6,  "jitter": 0.0,  "chunk": 1.05, "saturation": 1.1,  "budget": 12000},
     "realistic": {"bevel_abs": 0.006, "bevel_segments": 2, "flat": False, "sharp_angle": 35, "circle": 32, "studs": False, "rivets": True,  "plank_mult": 1.4, "band_scale": 0.85, "arc_segments": 3, "lid_ratio": 0.6, "jitter": 0.12, "chunk": 0.95, "saturation": 0.8,  "budget": 40000},
     "simulator": {"bevel_abs": 0.02,  "bevel_segments": 3, "flat": False, "sharp_angle": 45, "circle": 20, "studs": False, "rivets": True,  "plank_mult": 0.8, "band_scale": 1.6, "arc_segments": 2, "lid_ratio": 0.85, "jitter": 0.2,  "chunk": 1.3,  "saturation": 1.3,  "budget": 15000},
+    "cartoon":   {"bevel_abs": 0.03,  "bevel_segments": 3, "flat": False, "sharp_angle": 50, "circle": 24, "studs": False, "rivets": True,  "plank_mult": 0.7, "band_scale": 1.5, "arc_segments": 2, "lid_ratio": 1.0,  "jitter": 0.35, "chunk": 1.35, "saturation": 1.5, "budget": 12000,
+                  "palette_override": {"primary": "#d98a3d", "secondary": "#ffd23f", "accent": "#5a2d14", "gem": "#ff3b6b"}},
+    "stylized_realism": {"bevel_abs": 0.009, "bevel_segments": 2, "flat": False, "sharp_angle": 38, "circle": 32, "studs": False, "rivets": True, "plank_mult": 1.2, "band_scale": 1.0, "arc_segments": 3, "lid_ratio": 0.68, "jitter": 0.15, "chunk": 1.0, "saturation": 0.9, "budget": 20000,
+                         "palette_override": {"primary": "#6e4a2c", "secondary": "#8d939b", "accent": "#2a1c12"}},
+    "scifi":     {"bevel_abs": 0.006, "bevel_segments": 1, "flat": False, "sharp_angle": 30, "circle": 32, "studs": False, "rivets": False, "plank_mult": 0.8, "band_scale": 1.1, "arc_segments": 3, "lid_ratio": 0.55, "jitter": 0.0,  "chunk": 1.0,  "saturation": 0.9,  "budget": 20000,
+                  "material_remap": {"wood": "plastic", "painted_wood": "plastic", "leather": "rubber", "fabric": "rubber"},
+                  "palette_override": {"primary": "#d9dde3", "secondary": "#4a5260", "accent": "#1b2430", "gem": "#38e1ff"}},
+    "handpainted": {"bevel_abs": 0.015, "bevel_segments": 2, "flat": False, "sharp_angle": 40, "circle": 20, "studs": False, "rivets": True, "plank_mult": 1.0, "band_scale": 1.2, "arc_segments": 2, "lid_ratio": 0.75, "jitter": 0.3, "chunk": 1.1, "saturation": 1.25, "budget": 12000,
+                    "palette_override": {"primary": "#a4542e", "secondary": "#e2b347", "accent": "#3b1d10"}},
+    "voxel":     {"bevel_abs": 0.0,   "bevel_segments": 1, "flat": True,  "sharp_angle": 40, "circle": 12, "studs": False, "rivets": False, "plank_mult": 0.6, "band_scale": 1.2, "arc_segments": 1, "lid_ratio": 0.6,  "jitter": 0.0,  "chunk": 1.0,  "saturation": 1.15, "budget": 20000, "voxel": 26},
 }
 
 # Texture look-dev per style (used by the Blender bake): edge wear/highlights, cavity AO, vertical gradient, grain, rounded-edge normals.
@@ -51,6 +61,11 @@ STYLE_LOOK: dict[str, dict] = {
     "studded":   {"edge_radius": 0.006, "edge_sharpness": 4.0, "edge_highlight": 0.2,  "metal_wear": 0.2, "gradient": 0.15, "ao": 0.6, "grain_scale": 4.0, "bevel_normals": True},
     "realistic": {"edge_radius": 0.006, "edge_sharpness": 5.0, "edge_highlight": 0.15, "metal_wear": 0.55, "gradient": 0.08, "ao": 1.0, "grain_scale": 10.0, "bevel_normals": True},
     "simulator": {"edge_radius": 0.02,  "edge_sharpness": 3.5, "edge_highlight": 0.55, "metal_wear": 0.8, "gradient": 0.45, "ao": 0.7, "grain_scale": 5.0, "bevel_normals": True},
+    "cartoon":   {"edge_radius": 0.03,  "edge_sharpness": 3.0, "edge_highlight": 0.2,  "metal_wear": 0.4, "gradient": 0.35, "ao": 0.3, "grain_scale": 2.0, "bevel_normals": True},
+    "stylized_realism": {"edge_radius": 0.008, "edge_sharpness": 4.5, "edge_highlight": 0.25, "metal_wear": 0.6, "gradient": 0.15, "ao": 0.9, "grain_scale": 8.0, "bevel_normals": True},
+    "scifi":     {"edge_radius": 0.006, "edge_sharpness": 5.0, "edge_highlight": 0.35, "metal_wear": 0.3, "gradient": 0.1,  "ao": 0.8, "grain_scale": 6.0, "bevel_normals": True},
+    "handpainted": {"edge_radius": 0.035, "edge_sharpness": 2.2, "edge_highlight": 1.0, "metal_wear": 1.0, "gradient": 0.85, "ao": 1.0, "grain_scale": 3.0, "bevel_normals": False, "posterize": True},
+    "voxel":     {"edge_radius": 0.004, "edge_sharpness": 3.0, "edge_highlight": 0.15, "metal_wear": 0.2, "gradient": 0.3,  "ao": 0.6, "grain_scale": 3.0, "bevel_normals": False},
 }
 for _k, _v in STYLE_PARAMS.items():
     _v["look"] = STYLE_LOOK[_k]
@@ -122,7 +137,7 @@ def supported_categories() -> list[str]:
 class RuleBasedPlanner:
     id = "rule-based-v2"
 
-    def plan(self, prompt: str, style: str, export_target: str) -> AssetSpec:
+    def plan(self, prompt: str, style: str, export_target: str, palette_override: dict | None = None) -> AssetSpec:
         text = prompt.lower().strip()
         if not text:
             raise PlanError("Prompt is empty.")
@@ -177,7 +192,11 @@ class RuleBasedPlanner:
         height = 1.3 if re.search(r"\btall\b", text) else (0.8 if re.search(r"\b(short|squat|flat)\b", text) else 1.0)
         gem = bool(_find_words(text, GEM_WORDS)) or category == "chest" and "legendary" in text
 
+        palette.update(sp.get("palette_override") or {})
         palette = {k: _adjust_saturation(v, sp["saturation"]) for k, v in palette.items()}
+        if palette_override:  # explicit art-direction colors are used exactly as given
+            palette.update(palette_override)
+            notes.append("Palette from style/project art direction")
         title = re.sub(r"\s+", " ", prompt.strip())[:60]
 
         spec = AssetSpec(

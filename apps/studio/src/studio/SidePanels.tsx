@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { Workflow, SlidersHorizontal, Triangle, Layers, Move3d, Gamepad2, Sparkles, ShieldCheck, Check, Minus, X, Loader2, AlertTriangle } from 'lucide-react'
 import { Dropdown, Panel, PanelHeader } from '../components/ui'
 import { useEngine, type StageState } from '../lib/engine'
-import { EXPORT_TARGETS, STYLES, useApp } from '../lib/store'
+import { EXPORT_TARGETS, FEATURED_STYLES, STYLES, useApp } from '../lib/store'
 import { StyleThumb } from './StyleThumbs'
 
 const STAGES: { label: string; keys: string[] }[] = [
@@ -123,12 +123,14 @@ export function AssetSettings() {
 }
 
 export function StylePresets() {
-  const { style, setStyle } = useApp()
+  const { style, setStyle, setPage } = useApp()
+  const shown = FEATURED_STYLES.some((s) => s.id === style) ? FEATURED_STYLES : [...FEATURED_STYLES.slice(0, 4), STYLES.find((s) => s.id === style) ?? { id: style, label: 'Custom' }]
   return (
     <Panel delay={0.16} className="p-4">
-      <PanelHeader icon={<Sparkles />} title="Style Presets" subtitle="Choose a visual style for your asset." />
+      <PanelHeader icon={<Sparkles />} title="Style Presets" subtitle="Choose a visual style for your asset."
+        right={<button onClick={() => setPage('styles')} className="text-[11.5px] text-forge-300 hover:underline">All {STYLES.length}+ styles →</button>} />
       <div className="mt-4 grid grid-cols-5 gap-2">
-        {STYLES.map((s, i) => {
+        {shown.map((s, i) => {
           const active = s.id === style
           return (
             <motion.button

@@ -2,9 +2,9 @@ import { AnimatePresence, motion } from 'motion/react'
 import {
   Home, Sparkles, Layers, Workflow, Bot, Brush, Settings, FileBox, Box, Gamepad2, Menu, X, Plus,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useApp, PROVIDERS, PROVIDER_LABEL, STYLES, EXPORT_TARGETS, type PageId, type StyleId } from '../lib/store'
-import { useEngine, useEngineStatus } from '../lib/engine'
+import { api, useEngine, useEngineStatus } from '../lib/engine'
 import { Dropdown, Tooltip, ease } from './ui'
 
 export const NAV: { id: PageId; label: string; icon: typeof Home; key: string }[] = [
@@ -57,13 +57,19 @@ function EngineBadge() {
   )
 }
 
+let customStyles: { id: string; name: string }[] = []
 function StyleIcon({ id }: { id: StyleId }) {
-  return <span className="text-ink-200">{STYLES.find((s) => s.id === id)?.label}</span>
+  return <span className="text-ink-200">{STYLES.find((s) => s.id === id)?.label ?? customStyles.find((s) => s.id === id)?.name ?? 'Custom'}</span>
 }
 
 export function TopBar({ onMenu }: { onMenu: () => void }) {
   const app = useApp()
-  const { providers } = useEngine()
+  const { providers, status } = useEngine()
+  const [, force] = useState(0)
+  useEffect(() => {
+    if (status !== 'online') return
+    api<{ id: string; name: string; builtin: boolean }[]>('/styles').then((ss) => { customStyles = ss.filter((s) => !s.builtin); force((n) => n + 1) }).catch(() => {})
+  }, [status, app.page])
   const providerLabel = (v: (typeof PROVIDERS)[number]) => {
     const info = providers.find((p) => p.id === v)
     const ready = v === 'rule-based' || info?.ready
@@ -123,7 +129,7 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
             label="Style"
             icon={<Sparkles />}
             value={app.style}
-            options={STYLES.map((s) => s.id)}
+            options={[...STYLES.map((s) => s.id), ...customStyles.map((s) => s.id)]}
             onChange={app.setStyle}
             renderOption={(v) => <StyleIcon id={v} />}
             align="right"

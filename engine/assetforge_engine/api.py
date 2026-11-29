@@ -25,6 +25,7 @@ from .db import Database
 from .jobs import JobManager, STAGES
 from .planner import QUALITY_MODES, STYLE_PARAMS, TARGET_LIMITS, PlanError, RuleBasedPlanner, supported_categories
 
+STYLE_PATTERN = "^(stylized|lowpoly|studded|realistic|simulator|cartoon|stylized_realism|scifi|handpainted|voxel|custom_[a-z0-9]{8})$"
 ASSET_FILES = {"model.glb", "model.fbx", "model.blend", "thumbnail.png", "report.json"}
 SUBDIR_FILE = re.compile(r"(textures|renders)/[a-z_]{1,32}\.png")
 
@@ -69,11 +70,12 @@ class Hub:
 
 class JobIn(BaseModel):
     prompt: str = Field(min_length=1, max_length=2000)
-    style: str = Field(pattern="^(stylized|lowpoly|studded|realistic|simulator)$")
+    style: str = Field(pattern=STYLE_PATTERN)
     export_target: str = Field(default="Roblox", max_length=40)
     project: str = Field(default="Untitled Project", min_length=1, max_length=120)
     provider: str = Field(default="rule-based", pattern="^(rule-based|claude-code|codex|antigravity|gemini|openrouter|ollama)$")
     quality: str = Field(default="Standard", pattern="^(Fast|Standard|High Quality)$")
+    references: list[str] = Field(default_factory=list, max_length=6)
     triangles: int | None = Field(default=None, ge=100, le=200000)
     materials: int | None = Field(default=None, ge=1, le=12)
     size: list[float] | None = Field(default=None, min_length=3, max_length=3)
@@ -115,12 +117,73 @@ class ReskinIn(BaseModel):
 
 class BatchIn(BaseModel):
     prompts: list[str] = Field(min_length=1, max_length=50)
-    style: str = Field(pattern="^(stylized|lowpoly|studded|realistic|simulator)$")
+    style: str = Field(pattern=STYLE_PATTERN)
     export_target: str = Field(default="Roblox", max_length=40)
     project: str = Field(default="Untitled Project", min_length=1, max_length=120)
     provider: str = Field(default="rule-based", pattern="^(rule-based|claude-code|codex|antigravity|gemini|openrouter|ollama)$")
     quality: str = Field(default="Standard", pattern="^(Fast|Standard|High Quality)$")
     collection: str | None = Field(default=None, max_length=80)
+
+
+class StyleCreateIn(BaseModel):
+    base: str = Field(max_length=40)
+    name: str = Field(min_length=1, max_length=60)
+    copy_references: bool = True
+
+
+class StyleRefIn(BaseModel):
+    data_base64: str = Field(max_length=21_000_000)
+    category: str = Field(default="general", max_length=30)
+    tags: list[str] = Field(default_factory=list, max_length=10)
+
+
+class AnalyzeIn(BaseModel):
+    provider: str | None = Field(default=None, max_length=40)
+    apply: bool = False
+
+
+class UploadIn(BaseModel):
+    name: str = Field(default="reference", max_length=120)
+    data_base64: str = Field(max_length=21_000_000)
+
+
+class ProjectIn(BaseModel):
+    art_direction: dict
+
+
+class SkillIn(BaseModel):
+    manifest: dict
+    doc: str = Field(max_length=60000)
+    note: str | None = Field(default=None, max_length=200)
+
+
+class EnabledIn(BaseModel):
+    enabled: bool
+
+
+class RollbackIn(BaseModel):
+    stamp: str = Field(max_length=40)
+
+
+class WorkflowIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    description: str = Field(default="", max_length=600)
+    graph: dict
+
+
+class WorkflowRunIn(BaseModel):
+    prompt: str = Field(default="", max_length=2000)
+    style: str | None = Field(default=None, max_length=40)
+    asset_id: str | None = Field(default=None, max_length=40)
+    uploads: list[str] = Field(default_factory=list, max_length=6)
+    project: str = Field(default="Untitled Project", max_length=120)
+    provider: str = Field(default="claude-code", max_length=40)
+    quality: str = Field(default="Standard", pattern="^(Fast|Standard|High Quality)$")
+
+
+class ApprovalIn(BaseModel):
+    approve: bool
+    note: str = Field(default="", max_length=500)
 
 
 class RestoreIn(BaseModel):
@@ -129,6 +192,8 @@ class RestoreIn(BaseModel):
 
 def create_app(data: Path | None = None) -> FastAPI:
     root = data or data_dir()
+    for sub in ("assets", "jobs", "exports", "uploads"):
+        (root / sub).mkdir(parents=True, exist_ok=True)
     db = Database(root / "assetforge.db")
     hub = Hub()
     planner = RuleBasedPlanner()
@@ -148,10 +213,23 @@ def create_app(data: Path | None = None) -> FastAPI:
                 key = None
         return prov_mod.make_provider(provider_id, prov_mod.ProviderConfig(model=cfg.get("model"), base_url=cfg.get("base_url"), api_key=key))
 
-    def planner_factory(provider_id: str):
+    def planner_factory(provider_id: str, role: str = "3d_artist"):
+        """An AI planner acting as the agent configured for `role` (its instructions, skills, retry limit and
+        optional provider/model override)."""
         from .ai import AIPlanner
-        return AIPlanner(load_provider(provider_id), max_attempts=3, timeout_s=float(db.get_setting("ai_timeout_s", 300)))
+        agent = agents.by_role(role) or {}
+        pid = agent.get("provider") or provider_id
+        prov = load_provider(pid)
+        if agent.get("model"):
+            prov.config.model = agent["model"]
+        return AIPlanner(prov, max_attempts=3, timeout_s=float(db.get_setting("ai_timeout_s", 300)), agent=agent, skills=skill_store.all())
 
+    from .agents import AgentError, AgentStore
+    from .skill_store import SkillError, SkillStore
+    from .styles import StyleError, StyleLibrary
+    styles = StyleLibrary(root)
+    agents = AgentStore(db)
+    skill_store = SkillStore(root)
     jobs = JobManager(db, root, hub.publish, selected_blender, lambda: int(db.get_setting("blender_timeout_s", BLENDER_TIMEOUT_S)), planner_factory)
 
     @asynccontextmanager
@@ -220,7 +298,7 @@ def create_app(data: Path | None = None) -> FastAPI:
         constraints = {k: v for k, v in (("triangles", body.triangles), ("materials", body.materials), ("size", body.size)) if v}
         if body.size and not all(0.05 <= x <= 50 for x in body.size):
             raise HTTPException(422, "Size must be between 0.05 and 50 m per axis.")
-        return submit_generate(body.prompt, body.style, body.export_target, body.project, body.provider, body.quality, None, constraints)
+        return submit_generate(body.prompt, body.style, body.export_target, body.project, body.provider, body.quality, None, constraints, body.references)
 
     def quality_for(mode: str) -> dict:
         return {**QUALITY_MODES[mode], "mode": mode, "device": db.get_setting("render_device", "CPU")}
@@ -238,9 +316,35 @@ def create_app(data: Path | None = None) -> FastAPI:
                     return pid
         return None
 
-    def submit_generate(prompt, style, target, project, provider, quality_mode, collection, constraints=None):
+    def submit_generate(prompt, style, target, project, provider, quality_mode, collection, constraints=None, references=None):
         quality = quality_for(quality_mode)
-        extra = {"kind": "generate", "collection": collection, "constraints": constraints or {},
+        constraints = dict(constraints or {})
+        # ---- style library + project art direction (spec §9.5-9.7)
+        try:
+            style_ref = style if style.startswith("custom_") else None
+            base_style = styles.base_of(style)
+            art = styles.art_direction(style)
+            palette_override = styles.palette_override(style) if style_ref else {}
+            refs = [str(p) for p in styles.select_references(style, prompt, k=3)]
+        except StyleError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        proj = project_art(project)
+        if proj.get("guidelines"):
+            art += "\n# Project art direction\n" + str(proj["guidelines"])[:2000] + "\n"
+        if proj.get("palette") and not palette_override:
+            palette_override = {k: c for k, c in zip(["primary", "secondary", "accent", "gem"], proj["palette"])}
+            art += "- Project palette: " + ", ".join(proj["palette"]) + "\n"
+        if proj.get("triangle_budget") and not constraints.get("triangles"):
+            constraints["triangles"] = int(proj["triangle_budget"])
+        user_refs = []
+        for uid in references or []:
+            p = upload_path(uid)
+            if not p:
+                raise HTTPException(422, f"Unknown reference upload '{uid}'")
+            user_refs.append(str(p))
+        style = base_style
+        extra = {"kind": "generate", "collection": collection, "constraints": constraints, "style_ref": style_ref,
+                 "art_direction": art, "references": user_refs + refs,
                  "review_provider": pick_review_provider(provider) if quality.get("review") else None}
         if provider != "rule-based":
             problems = load_provider(provider).problems()
@@ -248,10 +352,174 @@ def create_app(data: Path | None = None) -> FastAPI:
                 raise HTTPException(422, " ".join(problems))
             return jobs.submit(None, project, provider=provider, prompt=prompt, style=style, export_target=target, quality=quality, extra=extra)
         try:
-            spec = planner.plan(prompt, style, target)
+            spec = planner.plan(prompt, style, target, palette_override=palette_override or None)
         except PlanError as exc:
             raise HTTPException(422, str(exc)) from exc
+        if user_refs:
+            spec.notes.append("Reference images are only used by AI providers; the rule-based planner ignores them.")
         return jobs.submit(spec, project, quality=quality, extra=extra)
+
+    # ---------------------------------------------------------------- uploads (user reference images)
+    upload_dir = root / "uploads"
+    upload_dir.mkdir(exist_ok=True)
+
+    def upload_path(uid: str) -> Path | None:
+        if not re.fullmatch(r"[a-f0-9]{16}\.(png|jpg|webp)", uid):
+            return None
+        p = upload_dir / uid
+        return p if p.is_file() else None
+
+    @app.post("/uploads", status_code=201)
+    def upload(body: UploadIn):
+        import base64 as _b64
+        from .styles import _image_kind
+        try:
+            data = _b64.b64decode(body.data_base64.split(",")[-1], validate=True)
+        except ValueError as exc:
+            raise HTTPException(422, "Invalid base64 image data") from exc
+        kind = _image_kind(data)
+        if not kind or len(data) > 15 * 1024 * 1024:
+            raise HTTPException(422, "Only PNG, JPEG or WebP images up to 15 MB")
+        uid = f"{uuid.uuid4().hex[:16]}.{kind}"
+        (upload_dir / uid).write_bytes(data)
+        return {"id": uid, "url": f"/uploads/{uid}"}
+
+    @app.get("/uploads/{uid}")
+    def get_upload(uid: str):
+        p = upload_path(uid)
+        if not p:
+            raise HTTPException(404, "Upload not found")
+        return FileResponse(p)
+
+    # ---------------------------------------------------------------- styles (spec §9)
+    def style_out(s: dict) -> dict:
+        return {**s, "references": [{**r, "url": f"/styles/{s['id']}/files/{r['file']}"} for r in s.get("references", [])]}
+
+    @app.get("/styles")
+    def list_styles():
+        return [style_out(s) for s in styles.list()]
+
+    @app.get("/styles/{sid}")
+    def get_style(sid: str):
+        try:
+            return style_out(styles.get(sid))
+        except StyleError as exc:
+            raise HTTPException(404, str(exc)) from exc
+
+    @app.get("/styles/{sid}/files/{rel:path}")
+    def style_file(sid: str, rel: str):
+        try:
+            return FileResponse(styles.ref_path(sid, rel))
+        except StyleError as exc:
+            raise HTTPException(404, str(exc)) from exc
+
+    def _style_call(fn, *a, status=422):
+        try:
+            return style_out(fn(*a))
+        except StyleError as exc:
+            raise HTTPException(status, str(exc)) from exc
+
+    @app.post("/styles", status_code=201)
+    def create_style(body: StyleCreateIn):
+        return _style_call(styles.create, body.base, body.name, body.copy_references)
+
+    @app.patch("/styles/{sid}")
+    def patch_style(sid: str, fields: dict):
+        return _style_call(styles.update, sid, fields)
+
+    @app.delete("/styles/{sid}")
+    def delete_style(sid: str):
+        try:
+            styles.delete(sid)
+        except StyleError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        return {"deleted": sid}
+
+    @app.post("/styles/{sid}/references", status_code=201)
+    def add_style_ref(sid: str, body: StyleRefIn):
+        import base64 as _b64
+        try:
+            data = _b64.b64decode(body.data_base64.split(",")[-1], validate=True)
+        except ValueError as exc:
+            raise HTTPException(422, "Invalid base64 image data") from exc
+        return _style_call(styles.add_reference, sid, data, body.category, body.tags)
+
+    @app.delete("/styles/{sid}/references/{rel:path}")
+    def remove_style_ref(sid: str, rel: str):
+        return _style_call(styles.remove_reference, sid, rel)
+
+    @app.get("/styles/{sid}/export")
+    def export_style(sid: str):
+        from fastapi.responses import Response
+        try:
+            data = styles.export_zip(sid)
+        except StyleError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        return Response(data, media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{sid}.afstyle.zip"'})
+
+    @app.post("/styles/import", status_code=201)
+    def import_style(body: UploadIn):
+        import base64 as _b64
+        try:
+            data = _b64.b64decode(body.data_base64.split(",")[-1], validate=True)
+        except ValueError as exc:
+            raise HTTPException(422, "Invalid base64 data") from exc
+        return _style_call(styles.import_zip, data)
+
+    @app.post("/styles/{sid}/analyze")
+    def analyze_style(sid: str, body: AnalyzeIn):
+        """Vision-AI extraction of a style's characteristics from its references (user-triggered; uses the provider's quota)."""
+        import tempfile
+        import threading
+        try:
+            style = styles.get(sid)
+        except StyleError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        pid = body.provider or pick_review_provider(None)
+        if not pid:
+            raise HTTPException(422, "No image-capable AI provider is ready.")
+        from .ai import AIPlanner, ProviderCanceled, ProviderError
+        images = [styles.ref_path(sid, r["file"]) for r in style.get("references", [])][:6]
+        with tempfile.TemporaryDirectory(dir=root / "jobs") as tmp:
+            try:
+                result = planner_factory(pid, "art_director").analyze_style(images, Path(tmp), threading.Event())
+            except (ProviderError, ProviderCanceled) as exc:
+                raise HTTPException(422, str(exc)) from exc
+        out = {"provider": pid, "analysis": result}
+        if body.apply and sid.startswith("custom_"):
+            fields = {k: result[k] for k in ("shape_language", "silhouette", "proportions", "bevels", "materials", "textures", "positive", "negative") if result.get(k)}
+            if result.get("palette"):
+                fields["palette"] = result["palette"]
+            out["style"] = _style_call(styles.update, sid, fields)
+        return out
+
+    # ---------------------------------------------------------------- projects + art direction (spec §9.5)
+    def project_art(name: str) -> dict:
+        row = db.one("SELECT art_direction FROM projects WHERE name=?", (name,))
+        return json.loads(row["art_direction"]) if row else {}
+
+    @app.get("/projects")
+    def list_projects():
+        names = {r["name"] for r in db.all("SELECT name FROM projects")} | {r["project"] for r in db.all("SELECT DISTINCT project FROM assets")}
+        return [{"name": n, "art_direction": project_art(n), "assets": db.one("SELECT COUNT(*) AS c FROM assets WHERE project=?", (n,))["c"]} for n in sorted(names)]
+
+    @app.put("/projects/{name}")
+    def put_project(name: str, body: ProjectIn):
+        ad = body.art_direction
+        allowed = {"style", "guidelines", "palette", "triangle_budget", "notes"}
+        if set(ad) - allowed:
+            raise HTTPException(422, f"Unknown fields: {sorted(set(ad) - allowed)}")
+        if "palette" in ad and (not isinstance(ad["palette"], list) or not all(isinstance(c, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", c) for c in ad["palette"])):
+            raise HTTPException(422, "Palette must be a list of #rrggbb colors")
+        if ad.get("triangle_budget") is not None and not (isinstance(ad["triangle_budget"], int) and 100 <= ad["triangle_budget"] <= 200000):
+            raise HTTPException(422, "Triangle budget must be 100-200000")
+        if len(json.dumps(ad)) > 8000:
+            raise HTTPException(422, "Art direction is too large")
+        if not 1 <= len(name) <= 120:
+            raise HTTPException(422, "Invalid project name")
+        db.execute("INSERT INTO projects(name, created_at, art_direction) VALUES (?, ?, ?) ON CONFLICT(name) DO UPDATE SET art_direction=excluded.art_direction",
+                   (name, time.time(), json.dumps(ad)))
+        return {"name": name, "art_direction": ad}
 
     @app.post("/batch", status_code=201)
     def batch(body: BatchIn):
@@ -341,13 +609,195 @@ def create_app(data: Path | None = None) -> FastAPI:
     # ---------------------------------------------------------------- skills / ops / providers
     @app.get("/skills")
     def list_skills():
-        from .skills import load_skills
-        return [s.summary() for s in load_skills()]
+        return [skill_store.describe(s) for s in skill_store.all()]
 
     @app.get("/skills/retrieve")
     def preview_retrieval(prompt: str = Query(..., max_length=500), style: str = "stylized", target: str = "Roblox"):
         from .skills import retrieve
-        return [{"id": s.id, "name": s.name, "score": sc, "reasons": r} for s, sc, r in retrieve(prompt, style, target=target)]
+        return [{"id": s.id, "name": s.name, "score": sc, "reasons": r} for s, sc, r in retrieve(prompt, styles.base_of(style) if style.startswith("custom_") else style,
+                                                                                            target=target, skills=skill_store.all())]
+
+    def _skill(fn, *a):
+        try:
+            return skill_store.describe(fn(*a))
+        except SkillError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    @app.get("/skills/{sid}")
+    def get_skill(sid: str):
+        return _skill(skill_store.get, sid)
+
+    @app.put("/skills/{sid}")
+    def put_skill(sid: str, body: SkillIn):
+        return _skill(skill_store.save, sid, body.manifest, body.doc, body.note or "edit")
+
+    @app.post("/skills/{sid}/enabled")
+    def skill_enabled(sid: str, body: EnabledIn):
+        return _skill(skill_store.set_enabled, sid, body.enabled)
+
+    @app.post("/skills/{sid}/rollback")
+    def skill_rollback(sid: str, body: RollbackIn):
+        return _skill(skill_store.rollback, sid, body.stamp)
+
+    @app.post("/skills/{sid}/reset")
+    def skill_reset(sid: str):
+        return _skill(skill_store.reset_builtin, sid)
+
+    @app.delete("/skills/{sid}")
+    def skill_delete(sid: str):
+        try:
+            skill_store.delete(sid)
+        except SkillError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        return {"deleted": sid}
+
+    @app.get("/skills/{sid}/export")
+    def skill_export(sid: str):
+        from fastapi.responses import Response
+        try:
+            return Response(skill_store.export_zip(sid), media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{sid}.afskill.zip"'})
+        except SkillError as exc:
+            raise HTTPException(404, str(exc)) from exc
+
+    @app.post("/skills/import", status_code=201)
+    def skill_import(body: UploadIn):
+        import base64 as _b64
+        try:
+            data = _b64.b64decode(body.data_base64.split(",")[-1], validate=True)
+        except ValueError as exc:
+            raise HTTPException(422, "Invalid base64 data") from exc
+        return _skill(skill_store.import_zip, data)
+
+    # ---------------------------------------------------------------- workflows (spec §6.4)
+    from . import workflows as wf
+
+    def _wf_out(r: dict) -> dict:
+        g = json.loads(r["graph"])
+        runs = db.all("SELECT id, status, created_at, error FROM jobs WHERE kind='workflow' AND meta LIKE ? ORDER BY created_at DESC LIMIT 10", (f'%"workflow_id": "{r["id"]}"%',))
+        return {"id": r["id"], "name": r["name"], "description": r["description"], "graph": g, "version": r["version"], "updated_at": r["updated_at"],
+                "errors": wf.validate_graph(g), "runs": runs}
+
+    @app.get("/workflow-nodes")
+    def workflow_nodes():
+        return wf.NODE_TYPES
+
+    @app.get("/workflow-templates")
+    def workflow_templates():
+        return [{**t, "errors": wf.validate_graph(t["graph"])} for t in wf.templates()]
+
+    @app.get("/workflows")
+    def list_workflows():
+        return [_wf_out(r) for r in db.all("SELECT * FROM workflows ORDER BY updated_at DESC")]
+
+    def _check_graph_size(g: dict):
+        if len(json.dumps(g)) > 200_000:
+            raise HTTPException(422, "Workflow is too large")
+
+    @app.post("/workflows", status_code=201)
+    def create_workflow(body: WorkflowIn):
+        _check_graph_size(body.graph)
+        wid = "wf_" + uuid.uuid4().hex[:10]
+        now = time.time()
+        db.execute("INSERT INTO workflows(id, name, description, graph, version, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)",
+                   (wid, body.name, body.description, json.dumps(body.graph), now, now))
+        return _wf_out(db.one("SELECT * FROM workflows WHERE id=?", (wid,)))
+
+    @app.put("/workflows/{wid}")
+    def save_workflow(wid: str, body: WorkflowIn):
+        _check_graph_size(body.graph)
+        if not db.one("SELECT id FROM workflows WHERE id=?", (wid,)):
+            raise HTTPException(404, "Workflow not found")
+        db.execute("UPDATE workflows SET name=?, description=?, graph=?, version=version+1, updated_at=? WHERE id=?",
+                   (body.name, body.description, json.dumps(body.graph), time.time(), wid))
+        return _wf_out(db.one("SELECT * FROM workflows WHERE id=?", (wid,)))
+
+    @app.post("/workflows/{wid}/duplicate", status_code=201)
+    def duplicate_workflow(wid: str):
+        r = db.one("SELECT * FROM workflows WHERE id=?", (wid,))
+        if not r:
+            raise HTTPException(404, "Workflow not found")
+        return create_workflow(WorkflowIn(name=(r["name"] + " (copy)")[:80], description=r["description"], graph=json.loads(r["graph"])))
+
+    @app.delete("/workflows/{wid}")
+    def delete_workflow(wid: str):
+        db.execute("DELETE FROM workflows WHERE id=?", (wid,))
+        return {"deleted": wid}
+
+    @app.post("/workflows/{wid}/run", status_code=201)
+    def run_workflow(wid: str, body: WorkflowRunIn):
+        r = db.one("SELECT * FROM workflows WHERE id=?", (wid,))
+        if not r:
+            raise HTTPException(404, "Workflow not found")
+        g = json.loads(r["graph"])
+        errs = wf.validate_graph(g)
+        if errs:
+            raise HTTPException(422, "Workflow is invalid: " + "; ".join(errs[:6]))
+        for uid in body.uploads:
+            if not upload_path(uid):
+                raise HTTPException(422, f"Unknown upload {uid}")
+        meta = {"kind": "workflow", "workflow_id": wid, "workflow": {"name": r["name"], "graph": g, "version": r["version"]},
+                "inputs": {"prompt": body.prompt, "style": body.style, "asset_id": body.asset_id, "uploads": body.uploads},
+                "quality_mode": body.quality, "provider": body.provider}
+        job = jobs.submit(None, body.project, provider=body.provider, prompt=body.prompt or f"Workflow: {r['name']}", style=body.style or "stylized",
+                          quality={"review": False}, extra=meta)
+        return job
+
+    @app.post("/jobs/{job_id}/approval")
+    def approve_job(job_id: str, body: ApprovalIn):
+        if not jobs.approve(job_id, body.approve, body.note):
+            raise HTTPException(409, "This job is not waiting for approval")
+        return {"ok": True}
+
+    def project_knowledge(project: str, prompt: str) -> str:
+        ad = project_art(project)
+        parts = [f"# Project art direction ({project})\n{ad.get('guidelines', '')}" if ad.get("guidelines") else ""]
+        if ad.get("palette"):
+            parts.append("Project palette: " + ", ".join(ad["palette"]))
+        kb = globals().get("_knowledge_text")
+        if kb:
+            parts.append(kb(project, prompt))
+        return "\n".join(p for p in parts if p)
+
+    jobs.workflow_ctx.update({"styles": styles, "rule_planner": planner, "upload_path": lambda u: upload_path(u), "quality_for": quality_for,
+                              "pick_review_provider": pick_review_provider, "project_knowledge": project_knowledge})
+
+    # ---------------------------------------------------------------- agents (spec §6.5)
+    def _agent_out(a: dict) -> dict:
+        act = db.all("SELECT job_id, action, provider, ok, seconds, error, ts FROM agent_activity WHERE agent_id=? ORDER BY ts DESC LIMIT 20", (a["id"],))
+        return {**a, "activity": act}
+
+    @app.get("/agents")
+    def list_agents():
+        return [_agent_out(a) for a in agents.list()]
+
+    @app.put("/agents/{aid}")
+    def put_agent(aid: str, body: dict):
+        try:
+            return _agent_out(agents.save({**body, "id": aid}))
+        except AgentError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    @app.post("/agents", status_code=201)
+    def create_agent(body: dict):
+        try:
+            return _agent_out(agents.save(body, create=True))
+        except (AgentError, KeyError) as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    @app.post("/agents/{aid}/reset")
+    def reset_agent(aid: str):
+        try:
+            return _agent_out(agents.reset(aid))
+        except AgentError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    @app.delete("/agents/{aid}")
+    def delete_agent(aid: str):
+        try:
+            agents.delete(aid)
+        except AgentError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        return {"deleted": aid}
 
     @app.get("/ops")
     def list_ops():

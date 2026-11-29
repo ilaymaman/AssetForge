@@ -111,7 +111,7 @@ def test_review_then_repair_creates_new_version(client):
     assert kinds == ["generate", "repair"]
     assert a["versions"][0]["review"]["verdict"] == "needs_repair" and a["versions"][1]["review"]["verdict"] == "pass"
     assert a["versions"][0]["geometry_hash"] != a["versions"][1]["geometry_hash"]
-    review_calls = [c for c in Fake.calls if c["images"]]
+    review_calls = [c for c in Fake.calls if "# Renders attached" in c["prompt"]]
     assert len(review_calls) == 2 and all(any(p.endswith("three_quarter.png") for p in c["images"]) for c in review_calls)
     assert "Add a torus ring" in Fake.calls[2]["prompt"]  # repair prompt carries the review's fix
 

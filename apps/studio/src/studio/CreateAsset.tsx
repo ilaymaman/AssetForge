@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { Sparkles, ImagePlus, X, Loader2, Square } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Panel, PanelHeader, toast } from '../components/ui'
-import { EngineError, isBusy, useEngine } from '../lib/engine'
+import { api, EngineError, isBusy, useEngine } from '../lib/engine'
 import { useApp } from '../lib/store'
 
 const QUALITY = [
@@ -35,7 +35,13 @@ export function useGenerate() {
     }
     setSending(true)
     try {
-      await engine.submit({ prompt: app.prompt.trim(), style: app.style, export_target: app.exportTarget, project: app.project, provider: app.provider, quality: app.settings.quality, ...settingsToConstraints(app.settings) })
+      const references: string[] = []
+      for (const r of app.references.slice(0, 6)) {
+        const blob = await (await fetch(r.url)).blob()
+        const data = await new Promise<string>((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.readAsDataURL(blob) })
+        references.push((await api<{ id: string }>('/uploads', { method: 'POST', body: JSON.stringify({ name: r.name, data_base64: data }) })).id)
+      }
+      await engine.submit({ references, prompt: app.prompt.trim(), style: app.style, export_target: app.exportTarget, project: app.project, provider: app.provider, quality: app.settings.quality, ...settingsToConstraints(app.settings) })
     } catch (e) {
       const err = e as EngineError
       toast({ title: err.status === 422 ? 'Can’t plan that asset yet' : 'Generation failed to start', body: err.message, tone: 'warn' })

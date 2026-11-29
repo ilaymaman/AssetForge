@@ -237,6 +237,61 @@ def fit_to_size(obj, size) -> float:
     return factor
 
 
+def voxelize(obj, resolution: int = 24):
+    """Replace the mesh with axis-aligned voxel cubes (voxel art style).
+
+    Each grid cell center is classified inside/outside by the nearest surface normal; only faces between filled and
+    empty cells are emitted (no hidden interior faces), and each voxel takes the material of the nearest surface.
+    """
+    from mathutils.bvhtree import BVHTree
+    me = obj.data
+    bm_src = bmesh.new()
+    bm_src.from_mesh(me)
+    bm_src.faces.ensure_lookup_table()
+    tree = BVHTree.FromBMesh(bm_src)
+    xs = [v.co.x for v in me.vertices]; ys = [v.co.y for v in me.vertices]; zs = [v.co.z for v in me.vertices]
+    lo = Vector((min(xs), min(ys), min(zs)))
+    size = max(max(xs) - lo.x, max(ys) - lo.y, max(zs) - lo.z)
+    step = size / max(4, int(resolution))
+    nx, ny, nz = (max(1, int((mx - mn) / step) + 1) for mn, mx in ((lo.x, max(xs)), (lo.y, max(ys)), (lo.z, max(zs))))
+    filled: dict[tuple[int, int, int], int] = {}
+    for i in range(nx):
+        for j in range(ny):
+            for k in range(nz):
+                p = lo + Vector(((i + 0.5) * step, (j + 0.5) * step, (k + 0.5) * step))
+                loc, normal, index, dist = tree.find_nearest(p)
+                if loc is None:
+                    continue
+                if dist < step * 0.5 or (p - loc).dot(normal) < 0:
+                    filled[(i, j, k)] = bm_src.faces[index].material_index
+    bm_src.free()
+    bm = bmesh.new()
+    verts: dict[tuple[int, int, int], bmesh.types.BMVert] = {}
+
+    def V(a, b, c):
+        key = (a, b, c)
+        if key not in verts:
+            verts[key] = bm.verts.new(lo + Vector((a * step, b * step, c * step)))
+        return verts[key]
+
+    sides = [((1, 0, 0), [(1, 0, 0), (1, 1, 0), (1, 1, 1), (1, 0, 1)]), ((-1, 0, 0), [(0, 0, 0), (0, 0, 1), (0, 1, 1), (0, 1, 0)]),
+             ((0, 1, 0), [(0, 1, 0), (0, 1, 1), (1, 1, 1), (1, 1, 0)]), ((0, -1, 0), [(0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1)]),
+             ((0, 0, 1), [(0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)]), ((0, 0, -1), [(0, 0, 0), (0, 1, 0), (1, 1, 0), (1, 0, 0)])]
+    for (i, j, k), mat in filled.items():
+        for (dx, dy, dz), quad in sides:
+            if (i + dx, j + dy, k + dz) in filled:
+                continue
+            f = bm.faces.new([V(i + a, j + b, k + c) for a, b, c in quad])
+            f.material_index = mat
+            f.smooth = False
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+    origin_to_bottom_center(obj)
+    return len(filled)
+
+
 def merge_by_distance(obj, dist: float = 1e-5) -> int:
     bm = bmesh.new()
     bm.from_mesh(obj.data)

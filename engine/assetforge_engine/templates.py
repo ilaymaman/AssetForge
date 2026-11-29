@@ -268,4 +268,8 @@ BUILDERS = {"chest": chest, "crate": crate, "barrel": barrel, "sword": sword, "p
 
 def build_plan(spec: dict) -> dict:
     plan, _ = BUILDERS[spec["category"]](spec)
+    remap = spec["style_params"].get("material_remap") or {}
+    for m in plan["materials"]:
+        if m["preset"] in remap:
+            m["preset"] = remap[m["preset"]]
     return plan

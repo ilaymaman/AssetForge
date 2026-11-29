@@ -22,6 +22,8 @@ class JobManager:
     def __init__(self, db: Database, data_dir: Path, publish: Callable[[dict], None], blender_path: Callable[[], str | None], timeout_s: Callable[[], int],
                  planner_factory: Callable[[str], Any] | None = None):
         self.planner_factory = planner_factory
+        self._approvals: dict = {}
+        self.workflow_ctx: dict = {}
         self.db = db
         self.data_dir = data_dir
         self.publish = publish
@@ -98,7 +100,7 @@ class JobManager:
                 if job_id in self._queue:
                     self._queue.remove(job_id)
                 self._update(job_id, status="canceled", error="Canceled before start.")
-            elif job["status"] == "running":
+            elif job["status"] in ("running", "waiting"):
                 ev = self._cancel.get(job_id)
                 if ev:
                     ev.set()
@@ -177,6 +179,9 @@ class JobManager:
         work.mkdir(parents=True, exist_ok=True)
         log = lambda level, msg: self.log(job_id, level, msg)  # noqa: E731
         change_summary = None
+        if kind == "workflow":
+            self._run_workflow(job_id, row, meta)
+            return
 
         # ---------------- plan
         if kind == "generate":
@@ -184,7 +189,10 @@ class JobManager:
                 spec = json.loads(row["spec"])
             else:
                 spec = self._ai_step(job_id, stages, "plan", lambda p: p.plan(row["prompt"], row["style"], row["export_target"], work,
-                                                                             self._cancel[job_id], log, constraints=meta.get("constraints")).model_dump(), row["provider"])
+                                                                             self._cancel[job_id], log, constraints=meta.get("constraints"),
+                                                                             art_direction=meta.get("art_direction"),
+                                                                             references=[Path(p) for p in meta.get("references") or []]).model_dump(),
+                                     row["provider"])
                 if spec is None:
                     return
             asset_id, version, asset_row = uuid.uuid4().hex[:12], 1, {"collection": meta.get("collection")}
@@ -220,6 +228,8 @@ class JobManager:
                 asset_id, version = uuid.uuid4().hex[:12], 1
                 asset_row = {"parent_id": src["id"], "variant": meta["variant"], "collection": meta.get("collection") or f"{src['name']} variants"}
         spec["quality"] = meta.get("quality") or {}
+        if meta.get("style_ref"):
+            spec["style_ref"] = meta["style_ref"]
         cons = meta.get("constraints") or spec.get("constraints") or {}
         if cons:
             spec["constraints"] = cons
@@ -277,6 +287,32 @@ class JobManager:
         self._update(job_id, status="succeeded", stage="done", stages=stages, asset_id=asset_id)
         self.publish({"type": "asset", "asset_id": asset_id})
 
+    def _run_workflow(self, job_id: str, row: dict, meta: dict) -> None:
+        from .workflows import WorkflowError, WorkflowRunner
+        runner = WorkflowRunner(self, job_id, row, meta, self.workflow_ctx)
+        self._update(job_id, status="running", stages=runner.state)
+        self.log(job_id, "info", f"Workflow '{meta['workflow'].get('name', 'untitled')}' started ({len(runner.graph['nodes'])} nodes)")
+        try:
+            runner.run()
+        except WorkflowError as exc:
+            canceled = self._cancel[job_id].is_set()
+            self._update(job_id, status="canceled" if canceled else "failed", error=str(exc), stages=runner.state)
+            self.log(job_id, "warn" if canceled else "error", str(exc))
+            return
+        last = next((v.get("asset") for v in reversed(list(runner.values.values())) if isinstance(v.get("asset"), dict)), None)
+        meta["exports"] = runner.exports
+        self._update(job_id, status="succeeded", stage="done", stages=runner.state, meta=json.dumps(meta),
+                     asset_id=(last or {}).get("asset_id") or self.get(job_id).get("asset_id"))
+        self.log(job_id, "info", f"Workflow finished · {len(runner.exports)} exported files")
+
+    def approve(self, job_id: str, decision: bool, note: str = "") -> bool:
+        appr = self._approvals.get(job_id)
+        if not appr:
+            return False
+        appr.decision, appr.note = decision, note
+        appr.event.set()
+        return True
+
     def _ai_step(self, job_id: str, stages: dict, stage: str, call, provider_id: str, raw: bool = False, soft: bool = False):
         """Run one AI call as a real, cancellable stage. soft=True: failures don't fail the job (asset already exists)."""
         from .ai import ProviderCanceled, ProviderError
@@ -286,13 +322,21 @@ class JobManager:
         stages[stage] = "running"
         self._update(job_id, status="running", stage=stage, stages=stages)
         try:
-            result = call(self.planner_factory(provider_id))
+            role = {"plan": "3d_artist", "review": "quality_inspector"}.get(stage, "3d_artist")
+            try:
+                planner = self.planner_factory(provider_id, role)
+            except TypeError:  # factories that do not take a role (tests)
+                planner = self.planner_factory(provider_id)
+            t0 = time.time()
+            result = call(planner)
+            self._agent_activity(job_id, planner, stage, True, time.time() - t0)
         except ProviderCanceled as exc:
             self._fail(job_id, stages, stage, str(exc), status="canceled")
             if soft:
                 raise _Stop() from exc
             return None
         except ProviderError as exc:
+            self._agent_activity(job_id, None, stage, False, 0, str(exc))
             if soft:
                 stages[stage] = "failed"
                 self._update(job_id, stages=stages)
@@ -309,6 +353,16 @@ class JobManager:
         else:
             self._update(job_id, stages=stages)
         return result
+
+    def _agent_activity(self, job_id: str, planner, stage: str, ok: bool, seconds: float, error: str | None = None) -> None:
+        agent = getattr(planner, "agent", None) or {}
+        aid = agent.get("id") or {"plan": "3d_artist", "review": "quality_inspector"}.get(stage, "3d_artist")
+        prov = getattr(getattr(planner, "provider", None), "id", None)
+        try:
+            self.db.execute("INSERT INTO agent_activity(agent_id, job_id, action, provider, ok, seconds, error, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                            (aid, job_id, stage, prov, int(ok), round(seconds, 2), (error or "")[:500], time.time()))
+        except Exception:  # noqa: BLE001 — activity logging must never break a job
+            pass
 
     def _build(self, job_id: str, spec: dict, stages: dict, work: Path, asset_id: str, version: int):
         exe = self.blender_path()

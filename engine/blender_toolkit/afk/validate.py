@@ -71,16 +71,33 @@ def validate(obj, spec: dict) -> dict:
     checks.append(_check("loose_vertices", "Loose vertices", "topology",
                          "pass" if loose == 0 else "warn", f"{loose} vertices without faces", loose))
 
-    size = len(bm.verts)
-    kd = kdtree.KDTree(size)
+    # connected pieces: coincident vertices are only a defect inside ONE piece (an unwelded seam);
+    # separate parts that merely touch (a rail resting on a post) are legitimate and not counted.
+    bm.verts.ensure_lookup_table()
+    piece = [-1] * len(bm.verts)
+    n_pieces = 0
+    for start in range(len(bm.verts)):
+        if piece[start] != -1:
+            continue
+        stack = [start]
+        piece[start] = n_pieces
+        while stack:
+            v = bm.verts[stack.pop()]
+            for e in v.link_edges:
+                o = e.other_vert(v).index
+                if piece[o] == -1:
+                    piece[o] = n_pieces
+                    stack.append(o)
+        n_pieces += 1
+    kd = kdtree.KDTree(len(bm.verts))
     for i, v in enumerate(bm.verts):
         kd.insert(v.co, i)
     kd.balance()
     dup = 0
     for i, v in enumerate(bm.verts):
-        dup += sum(1 for (_, j, _) in kd.find_range(v.co, 1e-6) if j > i)
+        dup += sum(1 for (_, j, _) in kd.find_range(v.co, 1e-6) if j > i and piece[j] == piece[i])
     checks.append(_check("duplicate_vertices", "Duplicate vertices", "topology",
-                         "pass" if dup == 0 else "warn", f"{dup} coincident vertex pairs (can be legitimate where separate parts touch)", dup))
+                         "pass" if dup == 0 else "warn", f"{dup} unwelded coincident vertex pairs within a piece ({n_pieces} pieces)", dup))
 
     # normals: compare against recalculated outward normals
     copy = bm.copy()

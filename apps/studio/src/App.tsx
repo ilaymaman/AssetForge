@@ -4,7 +4,10 @@ import { MobileNav, NAV, Sidebar, TopBar } from './components/Shell'
 import { Toaster } from './components/ui'
 import { EngineProvider } from './lib/engine'
 import { AppProvider, useApp, type PageId } from './lib/store'
-import { AgentsPage, DashboardPage, LibraryPage, SettingsPage, StylesPage, WorkflowsPage } from './pages/Pages'
+import { DashboardPage, LibraryPage, SettingsPage } from './pages/Pages'
+import { AgentsPage } from './pages/AgentsPage'
+import { WorkflowsPage } from './pages/WorkflowsPage'
+import { StylesPage } from './pages/StylesPage'
 import { StudioPage } from './studio/StudioPage'
 
 const PAGES: Record<PageId, () => React.JSX.Element> = {

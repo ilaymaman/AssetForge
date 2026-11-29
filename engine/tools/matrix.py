@@ -15,7 +15,7 @@ from assetforge_engine.config import TOOLKIT_DIR  # noqa: E402
 from assetforge_engine.planner import RuleBasedPlanner  # noqa: E402
 
 PROMPTS = {"chest": "treasure chest with a ruby", "crate": "wooden crate", "barrel": "barrel", "sword": "sword with a sapphire", "potion": "red potion"}
-STYLES = ["stylized", "lowpoly", "studded", "realistic", "simulator"]
+STYLES = ["stylized", "lowpoly", "studded", "realistic", "simulator", "cartoon", "stylized_realism", "scifi", "handpainted", "voxel"]
 
 out = Path(sys.argv[1])
 cats = sys.argv[2:] or list(PROMPTS)

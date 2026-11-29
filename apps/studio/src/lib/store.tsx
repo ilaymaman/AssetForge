@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 
 export type PageId = 'dashboard' | 'studio' | 'library' | 'workflows' | 'agents' | 'styles' | 'settings'
-export type StyleId = 'stylized' | 'lowpoly' | 'studded' | 'realistic' | 'simulator'
+export type StyleId = string  // built-in id or custom_xxxxxxxx
 export type ExportTarget = 'Roblox' | 'Unity' | 'Unreal Engine' | 'Godot' | 'Blender'
 export type Provider = 'claude-code' | 'antigravity' | 'codex' | 'openrouter' | 'ollama' | 'gemini' | 'rule-based'
 export type QualityMode = 'Fast' | 'Standard' | 'High Quality'
@@ -12,7 +12,13 @@ export const STYLES: { id: StyleId; label: string }[] = [
   { id: 'studded', label: 'Studded' },
   { id: 'realistic', label: 'Realistic' },
   { id: 'simulator', label: 'Simulator' },
+  { id: 'cartoon', label: 'Cartoon' },
+  { id: 'stylized_realism', label: 'Stylized Realism' },
+  { id: 'scifi', label: 'Sci-Fi' },
+  { id: 'handpainted', label: 'Hand-Painted' },
+  { id: 'voxel', label: 'Voxel' },
 ]
+export const FEATURED_STYLES = STYLES.slice(0, 5)
 export const EXPORT_TARGETS: ExportTarget[] = ['Roblox', 'Unity', 'Unreal Engine', 'Godot', 'Blender']
 export const PROVIDERS: Provider[] = ['claude-code', 'antigravity', 'codex', 'openrouter', 'ollama', 'gemini', 'rule-based']
 export const PROVIDER_LABEL: Record<Provider, string> = {

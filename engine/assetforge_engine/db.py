@@ -87,6 +87,31 @@ MIGRATIONS: list[tuple[int, str]] = [
         ALTER TABLE jobs ADD COLUMN kind TEXT NOT NULL DEFAULT 'generate';
         """,
     ),
+    (
+        4,
+        """
+        ALTER TABLE projects ADD COLUMN art_direction TEXT NOT NULL DEFAULT '{}';
+        """,
+    ),
+    (
+        5,
+        """
+        CREATE TABLE IF NOT EXISTS agent_activity (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, agent_id TEXT NOT NULL, job_id TEXT, action TEXT NOT NULL, provider TEXT,
+            ok INTEGER NOT NULL, seconds REAL, error TEXT, ts REAL NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_agent_activity ON agent_activity(agent_id, ts);
+        """,
+    ),
+    (
+        6,
+        """
+        CREATE TABLE IF NOT EXISTS workflows (
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', graph TEXT NOT NULL,
+            version INTEGER NOT NULL DEFAULT 1, created_at REAL NOT NULL, updated_at REAL NOT NULL
+        );
+        """,
+    ),
 ]
 
 

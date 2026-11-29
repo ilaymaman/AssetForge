@@ -35,3 +35,5 @@ def test_qa_detects_deliberate_defects(tmp_path):
     assert r["no_material"]["status"] == "fail"
     assert r["no_uvs"]["status"] == "fail"
     assert r["unapplied_scale"]["status"] == "fail"
+    assert r["unwelded_seam"]["status"] == "warn" and r["unwelded_seam"]["value"] >= 1
+    assert r["touching_parts"]["status"] == "pass"  # separate parts that touch are not duplicates
