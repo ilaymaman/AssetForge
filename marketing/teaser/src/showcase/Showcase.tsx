@@ -2,11 +2,14 @@ import { linearTiming, springTiming, TransitionSeries } from "@remotion/transiti
 import { fade } from "@remotion/transitions/fade";
 import { slide } from "@remotion/transitions/slide";
 import { wipe } from "@remotion/transitions/wipe";
+import { Audio } from "@remotion/media";
 import { Fragment } from "react";
+import { AbsoluteFill, staticFile } from "remotion";
 import { Intro } from "../scenes/Intro";
 import { Roblox } from "../scenes/Roblox";
 import { Styles } from "../scenes/Styles";
 import { LocalFirst, Lods, Overview, Setup, ShowcaseOutro } from "./Cards";
+import { Sfx } from "./kit";
 import { Describe, Generate, Inspect, Organize, PowerTour, Refine, RobloxSend, Ship } from "./Steps";
 
 const T = 15;
@@ -36,7 +39,16 @@ const SCENES = [
 
 export const SHOWCASE_FRAMES = SCENES.reduce((s, [, , d]) => s + d, 0) - (SCENES.length - 1) * T;
 
+// global frame where each transition begins (whoosh cue)
+const STARTS = SCENES.reduce<number[]>((acc, [, , d], i) => [...acc, i === 0 ? 0 : acc[i - 1] + SCENES[i - 1][2] - T], []);
+const OUTRO_AT = STARTS[STARTS.length - 1];
+
 export const Showcase = () => (
+  <AbsoluteFill>
+  <Audio src={staticFile("audio/music.wav")} volume={0.55} />
+  <Sfx at={22} name="impact" volume={0.6} frames={66} />
+  <Sfx at={OUTRO_AT + 16} name="impact" volume={0.55} frames={66} />
+  {STARTS.slice(1).map((s) => <Sfx key={s} at={s - 2} name="whoosh" volume={0.32} frames={21} />)}
   <TransitionSeries>
     {SCENES.map(([name, Comp, d, tr]) => (
       <Fragment key={name}>
@@ -47,4 +59,5 @@ export const Showcase = () => (
       </Fragment>
     ))}
   </TransitionSeries>
+  </AbsoluteFill>
 );

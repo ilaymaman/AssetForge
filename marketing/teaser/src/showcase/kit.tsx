@@ -1,6 +1,14 @@
 import type { CSSProperties, ReactNode } from "react";
-import { AbsoluteFill, Img, interpolate, staticFile, useCurrentFrame } from "remotion";
+import { Audio } from "@remotion/media";
+import { AbsoluteFill, Img, interpolate, Sequence, staticFile, useCurrentFrame } from "remotion";
 import { Backdrop, C, clamp, ease, fontFamily, Headline, Kicker } from "../theme";
+
+/** One-shot sound effect at a local frame (files are synthesized by tools/make-audio.mjs). */
+export const Sfx = ({ at, name, volume = 0.5, frames = 75 }: { at: number; name: "click" | "pop" | "ding" | "impact" | "riser" | "typing" | "whoosh"; volume?: number; frames?: number }) => (
+  <Sequence from={Math.max(0, Math.round(at))} durationInFrames={frames} layout="none" name={`sfx ${name}`}>
+    <Audio src={staticFile(`audio/${name}.wav`)} volume={volume} />
+  </Sequence>
+);
 
 /** Screenshot coordinates are the app's real 1920×1080 pixels. */
 export type Rect = [number, number, number, number];
@@ -85,7 +93,9 @@ export const Highlight = ({ r, from, to = 9999, pad = 8, radius = 12 }: { r?: Re
         opacity: o,
         scale: interpolate(frame, [from, from + 10], [1.12, 1], { ...clamp, easing: ease }),
       }}
-    />
+    >
+      <Sfx at={from} name="pop" volume={0.22} frames={10} />
+    </div>
   );
 };
 
@@ -97,6 +107,7 @@ export const Cursor = ({ path }: { path: { f: number; x: number; y: number; clic
   const show = interpolate(frame, [path[0].f - 6, path[0].f], [0, 1], clamp);
   return (
     <>
+      {path.filter((q) => q.click).map((q) => <Sfx key={`c${q.f}`} at={q.f} name="click" volume={0.55} frames={6} />)}
       {path.filter((q) => q.click).map((q) => {
         const t = frame - q.f;
         if (t < 0 || t > 18) return null;
@@ -114,10 +125,12 @@ export const Typing = ({ r, text, from, cps = 26, bg = "#0f1014", size = 15 }: {
   const frame = useCurrentFrame();
   if (!r) return null;
   const n = Math.max(0, Math.floor(((frame - from) / 30) * cps));
-  if (frame < from) return null;
+  const sound = <Sfx at={from} name="typing" volume={0.45} frames={Math.ceil((text.length / cps) * 30) + 4} />;
+  if (frame < from) return sound;
   const caret = Math.floor(frame / 8) % 2 === 0 || n < text.length;
   return (
     <div style={{ position: "absolute", left: r[0] + 2, top: r[1] + 2, width: r[2] - 4, height: r[3] - 4, background: bg, borderRadius: 10, padding: "10px 12px", fontFamily, fontSize: size, lineHeight: 1.45, color: C.ink }}>
+      {sound}
       {text.slice(0, n)}
       <span style={{ display: "inline-block", width: 2, height: size + 2, marginLeft: 1, translate: "0 3px", background: caret ? C.amber : "transparent" }} />
     </div>
@@ -163,6 +176,7 @@ export const Tip = ({ x, y, from, to = 9999, children, align = "left" }: { x: nu
         translate: `0 ${interpolate(frame, [from, from + 14], [24, 0], { ...clamp, easing: ease })}px`,
       }}
     >
+      <Sfx at={from} name="pop" volume={0.18} frames={10} />
       {children}
     </div>
   );

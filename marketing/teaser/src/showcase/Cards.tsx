@@ -1,6 +1,6 @@
 import { AbsoluteFill, Img, interpolate, staticFile, useCurrentFrame } from "remotion";
 import { C, clamp, ease, Headline, Kicker, mono } from "../theme";
-import { Scene } from "./kit";
+import { Scene, Sfx } from "./kit";
 
 const rise = (frame: number, t: number, d = 60) => interpolate(frame, [t, t + 18], [d, 0], { ...clamp, easing: ease });
 const fade = (frame: number, t: number) => interpolate(frame, [t, t + 12], [0, 1], clamp);
@@ -55,6 +55,7 @@ export const Overview = () => {
           <div style={{ position: "absolute", left: 190, right: 190, top: 62, height: 4, borderRadius: 2, background: "rgba(255,255,255,0.08)" }}>
             <div style={{ width: `${lineW * 100}%`, height: 4, borderRadius: 2, background: `linear-gradient(90deg, ${C.amberLo}, ${C.amberHi})`, boxShadow: `0 0 18px ${C.amber}` }} />
           </div>
+          {steps.map((_, i) => <Sfx key={`p${i}`} at={20 + i * 10} name="pop" volume={0.3} frames={10} />)}
           {steps.map(([t, s], i) => (
             <Card key={t} t={20 + i * 10} w={380} h={290} glow={lineW > i / 3 - 0.02}>
               <Num n={i + 1} />
@@ -85,6 +86,8 @@ export const Setup = () => {
           <Headline text="Up and running in a minute." size={88} accent={["a", "minute."]} delay={4} />
         </div>
         <div style={{ marginTop: 80, display: "flex", gap: 36 }}>
+          {items.map((_, i) => <Sfx key={`p${i}`} at={18 + i * 12} name="pop" volume={0.3} frames={10} />)}
+          <Sfx at={120} name="ding" volume={0.35} frames={48} />
           {items.map(([icon, t, s], i) => (
             <Card key={t} t={18 + i * 12} w={500} h={300} glow={i === 1}>
               <div style={{ fontSize: 54, color: C.amberHi }}>{icon}</div>
@@ -118,6 +121,8 @@ export const Lods = () => {
           <Headline text="GLB, FBX, .blend — and LODs for free." size={78} accent={["LODs"]} delay={4} />
         </div>
         <div style={{ marginTop: 20, fontSize: 30, color: C.dim, opacity: fade(frame, 16) }}>Every asset ships with two lighter copies for far-away views.</div>
+        <Sfx at={10} name="riser" volume={0.35} frames={36} />
+        <Sfx at={82} name="ding" volume={0.4} frames={48} />
         <div style={{ marginTop: 70, display: "flex", gap: 40, alignItems: "flex-end" }}>
           {tiers.map(([name, tris, r], i) => {
             const t = 26 + i * 16;

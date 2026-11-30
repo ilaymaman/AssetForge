@@ -1,6 +1,6 @@
 import { Img, interpolate, staticFile, useCurrentFrame } from "remotion";
 import { C, clamp, ease } from "../theme";
-import { AppWindow, Cursor, Highlight, Scene, StepHeader, Tip, Typing, type Rect } from "./kit";
+import { AppWindow, Cursor, Highlight, Scene, Sfx, StepHeader, Tip, Typing, type Rect } from "./kit";
 import R from "./rects.json";
 
 const r = R as unknown as Record<string, Rect>;
@@ -42,6 +42,7 @@ export const Generate = () => {
         <Highlight r={[204, 503, 300, 282]} from={6} to={140} />
         <Highlight r={[1450, 515, 450, 205]} from={222} />
       </AppWindow>
+      <Sfx at={142} name="ding" volume={0.45} frames={48} />
       <Tip x={140} y={470} from={150} to={210}>A real, game-ready mesh — not a picture</Tip>
       <Tip x={140} y={470} from={226}>15 measured checks: topology, UVs, scale, Roblox limits…</Tip>
     </Scene>
@@ -92,6 +93,7 @@ export const Refine = () => {
         })}
         <div style={{ gridColumn: "1 / 3", textAlign: "center", fontSize: 26, color: C.dim, opacity: interpolate(frame, [186, 200], [0, 1], clamp) }}>Same mesh, new materials — <span style={{ color: C.amberHi }}>hash-verified</span></div>
       </div>
+      {[0, 1, 2, 3].map((i) => <Sfx key={i} at={150 + i * 8} name="pop" volume={0.25} frames={10} />)}
       <Tip x={1290} y={340} from={36} to={112}>“make the lid taller and add iron corner brackets”</Tip>
     </Scene>
   );
