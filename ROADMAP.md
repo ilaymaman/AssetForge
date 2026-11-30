@@ -49,7 +49,7 @@ Status key: ✅ done and tested · 🟡 partial · ⬜ not started. DEVELOPMENT_
 - ✅ Luau companion plugin: authenticated pairing, library, previews, versions, comparison, R15 scale and grip preview, insertion settings, manual-import guide.
 - ✅ Roblox payloads (1 stud = 0.28 m, front −Z, bottom-centre pivot).
 - ✅ Approval-gated Open Cloud Model uploads with operation polling and moderation state; DPAPI-encrypted key.
-- ✅ Verified in Roblox Studio by the user (2026-11-30): pairing, library, preview insert, R15 grip preview. Open Cloud upload still needs a real API key to exercise.
+- ✅ Verified in Roblox Studio by the user (2026-11-30): pairing, library, preview insert, R15 grip preview. Real Open Cloud upload done (asset 136018971478541).
 
 ## Milestone 10 — Production polish ✅
 - ✅ Windows installer (electron-builder NSIS, per-user), first-run Python runtime setup, clean-install test on the packaged app.

@@ -107,3 +107,5 @@ Evidence:
 - The user installed the plugin, paired it ("Roblox Studio · Place1") and ran Library, **Insert preview** and **Show with R15 character** on a generated weapon. The user reports that it all works. Engine record: paired at 12:41:40, authenticated plugin requests until 12:43:02.
 - The evidence is recorded in `docs/acceptance/manual.json` and the acceptance runner reads it. **Acceptance: 18/18 PASS.**
 - Not yet exercised: an Open Cloud upload with a real API key.
+
+- 2026-11-30: a real Open Cloud upload, approved by the user, succeeded: Roblox asset 136018971478541.

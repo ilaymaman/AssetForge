@@ -77,6 +77,6 @@ Everything stays on this PC, in `%LOCALAPPDATA%\AssetForge`. **Settings → Open
 
 - **Concept stage:** image-generation providers are not integrated yet, so the Concept stage reports "skipped".
 - **Asset types:** the offline planner covers 5 categories. Any other prop needs an AI provider.
-- **Roblox:** preview inserts use in-session EditableMeshes. To keep an asset in a place, use an Open Cloud upload or a manual import. The plugin has been verified in Studio (pairing, library, preview insert, R15 preview); Open Cloud upload has not yet been run with a real key.
+- **Roblox:** preview inserts use in-session EditableMeshes. To keep an asset in a place, use an Open Cloud upload or a manual import. The plugin has been verified in Studio (pairing, library, preview insert, R15 preview), and a real Open Cloud upload succeeded.
 - **Sandboxing:** AI CLIs and Blender run as separate processes with restricted flags, but without an OS-level sandbox. This is safe because only AssetForge's own code runs (see SECURITY.md).
 - **Installer:** it is unsigned, so Windows SmartScreen may warn on first run.

@@ -5,8 +5,9 @@
     "steps": [
       "Plugin installed via Settings -> Roblox Studio (AssetForge.rbxm into %LOCALAPPDATA%/Roblox/Plugins)",
       "Paired with a 6-digit code: engine record 'Roblox Studio - Place1' paired 12:41:40, authenticated plugin requests until 12:43:02",
-      "Library browse, Insert preview and Show with R15 character on a generated weapon ('Crescent Dragon Sword') reported working by the user"
+      "Library browse, Insert preview and Show with R15 character on a generated weapon ('Crescent Dragon Sword') reported working by the user",
+      "Real Open Cloud upload approved by the user: 'Crescent Dragon Sword v1' uploaded as Roblox asset 136018971478541"
     ],
-    "not_covered": "Open Cloud upload (needs the user's API key) was not exercised"
+    "not_covered": "nothing further; the upload path ran against the real Roblox Open Cloud API"
   }
 }
