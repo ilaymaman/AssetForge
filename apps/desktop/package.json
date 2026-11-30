@@ -2,7 +2,7 @@
   "name": "assetforge-desktop",
   "productName": "AssetForge AI",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "AssetForge AI desktop shell",
   "author": "AssetForge",
   "main": "main.cjs",
