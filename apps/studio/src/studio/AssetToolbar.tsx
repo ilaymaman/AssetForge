@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { Check, Copy, Download, Gamepad2, Layers3, MoreHorizontal, Trash2, Wand2, X } from 'lucide-react'
+import { Check, Copy, Download, Gamepad2, Layers3, MoreHorizontal, Tag, Trash2, Wand2, X } from 'lucide-react'
 import { RobloxUploadBody } from '../components/Roblox'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Tooltip, ease, toast } from '../components/ui'
@@ -42,7 +42,7 @@ function Btn({ label, onClick, children, active, tone }: { label: string; onClic
 export function AssetToolbar({ asset }: { asset: Asset }) {
   const engine = useEngine()
   const app = useApp()
-  const [open, setOpen] = useState<null | 'modify' | 'reskin' | 'reject' | 'more' | 'roblox'>(null)
+  const [open, setOpen] = useState<null | 'modify' | 'reskin' | 'reject' | 'more' | 'roblox' | 'tags'>(null)
   const [instruction, setInstruction] = useState('')
   const [feedback, setFeedback] = useState(asset.feedback ?? '')
   const [variants, setVariants] = useState<string[]>([])
@@ -118,6 +118,12 @@ export function AssetToolbar({ asset }: { asset: Asset }) {
         </Popover>
       </div>
       <div className="relative">
+        <Btn label="Tags" active={(asset.tags?.length ?? 0) > 0} onClick={() => setOpen(open === 'tags' ? null : 'tags')}><Tag size={16} /></Btn>
+        <Popover open={open === 'tags'} onClose={close} width={300}>
+          <TagEditor asset={asset} />
+        </Popover>
+      </div>
+      <div className="relative">
         <Btn label="Send to Roblox" onClick={() => setOpen(open === 'roblox' ? null : 'roblox')}><Gamepad2 size={16} /></Btn>
         <Popover open={open === 'roblox'} onClose={close} width={330}>
           <RobloxUploadBody asset={asset} onDone={close} />
@@ -130,6 +136,11 @@ export function AssetToolbar({ asset }: { asset: Asset }) {
             {(['glb', 'fbx', 'blend'] as const).map((k) => asset.files[k] && (
               <a key={k} href={fileUrl(asset.files[k])} download className="flex items-center gap-2 rounded-md px-2 py-1.5 text-ink-200 hover:bg-white/[0.06]"><Download size={14} /> Download .{k}</a>
             ))}
+            {(asset.report?.lods ?? []).map((l) => asset.files[`lod${l.level}`] && (
+              <a key={l.level} href={fileUrl(asset.files[`lod${l.level}`])} download className="flex items-center gap-2 rounded-md px-2 py-1.5 text-ink-200 hover:bg-white/[0.06]">
+                <Download size={14} /> LOD{l.level} .glb <span className="ml-auto text-[11px] text-ink-500">{l.triangles.toLocaleString()} tris</span>
+              </a>
+            ))}
             {asset.maps && Object.keys(asset.maps).length > 0 && (
               <p className="px-2 pt-1 text-[11px] text-ink-500">Texture PNGs: Textures tab</p>
             )}
@@ -139,6 +150,38 @@ export function AssetToolbar({ asset }: { asset: Asset }) {
           </div>
         </Popover>
       </div>
+    </div>
+  )
+}
+
+/** Add / remove tags on an asset (saved immediately; searchable and filterable in the Library). */
+function TagEditor({ asset }: { asset: Asset }) {
+  const engine = useEngine()
+  const [draft, setDraft] = useState('')
+  const tags = asset.tags ?? []
+  const save = (next: string[]) => engine.patchAsset(asset.id, { tags: next }).catch((e) => toast({ title: 'Could not save tags', body: (e as EngineError).message, tone: 'warn' }))
+  const add = () => {
+    const t = draft.trim().toLowerCase().replace(/^#/, '').replace(/\s+/g, '-').slice(0, 30)
+    setDraft('')
+    if (t && !tags.includes(t) && tags.length < 20) save([...tags, t])
+  }
+  return (
+    <div>
+      <p className="text-[13px] font-medium">Tags</p>
+      <p className="mt-0.5 text-[11.5px] text-ink-400">Organise and find assets in the Library. Press Enter to add.</p>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {tags.map((t) => (
+          <span key={t} className="flex items-center gap-1 rounded-md border border-forge-500/30 bg-forge-500/10 py-0.5 pl-2 pr-1 text-[12px] text-forge-200">
+            #{t}
+            <button onClick={() => save(tags.filter((x) => x !== t))} aria-label={`Remove tag ${t}`} className="grid size-4 place-items-center rounded text-forge-300 hover:bg-white/10"><X size={11} /></button>
+          </span>
+        ))}
+        {!tags.length && <span className="text-[11.5px] text-ink-500">No tags yet</span>}
+      </div>
+      <form onSubmit={(e) => { e.preventDefault(); add() }} className="mt-2 flex gap-1.5">
+        <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="e.g. dungeon, tier-1" maxLength={30} className="panel-inset h-8 min-w-0 flex-1 px-2 text-[12.5px] outline-none" />
+        <button type="submit" disabled={!draft.trim()} className="btn-forge h-8 px-3 text-[12px]">Add</button>
+      </form>
     </div>
   )
 }

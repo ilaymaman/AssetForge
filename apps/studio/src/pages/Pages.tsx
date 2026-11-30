@@ -142,12 +142,15 @@ export function LibraryPage() {
   const [favOnly, setFavOnly] = useState(false)
   const [statusF, setStatusF] = useState<string>('Any status')
   const [collectionF, setCollectionF] = useState<string>('All collections')
+  const [tagF, setTagF] = useState<string>('All tags')
+  const tags = useMemo(() => ['All tags', ...Array.from(new Set(assets.flatMap((a) => a.tags ?? []))).sort()], [assets])
   const [batchOpen, setBatchOpen] = useState(false)
   const collections = useMemo(() => ['All collections', ...Array.from(new Set(assets.map((a) => a.collection).filter(Boolean) as string[])).sort()], [assets])
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase()
     const out = assets.filter((a) =>
-      (!needle || `${a.name} ${a.prompt} ${a.category} ${a.style}`.toLowerCase().includes(needle)) &&
+      (!needle || `${a.name} ${a.prompt} ${a.category} ${a.style} ${(a.tags ?? []).join(' ')}`.toLowerCase().includes(needle)) &&
+      (tagF === 'All tags' || (a.tags ?? []).includes(tagF)) &&
       (style === 'All styles' || STYLES.find((s) => s.label === style)?.id === a.style) &&
       (!favOnly || a.favorite) &&
       (statusF === 'Any status' || (a.status ?? 'draft') === statusF.toLowerCase()) &&
@@ -159,7 +162,7 @@ export function LibraryPage() {
       Score: (a) => -(a.report?.summary.technical_score ?? 0),
     }
     return [...out].sort((x, y) => (key[sort](x) < key[sort](y) ? -1 : key[sort](x) > key[sort](y) ? 1 : 0))
-  }, [assets, q, sort, style, favOnly, statusF, collectionF])
+  }, [assets, q, sort, style, favOnly, statusF, collectionF, tagF])
 
   return (
     <div className="flex flex-col gap-4 p-4 md:p-6">
@@ -170,11 +173,12 @@ export function LibraryPage() {
       <div className="flex flex-wrap gap-2.5">
         <label className="panel-inset flex h-10 min-w-[220px] flex-1 items-center gap-2 px-3">
           <Search size={16} className="text-ink-400" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search names, prompts, categories…" className="w-full bg-transparent text-[13.5px] outline-none placeholder:text-ink-500" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search names, prompts, categories, tags…" className="w-full bg-transparent text-[13.5px] outline-none placeholder:text-ink-500" />
         </label>
         <Dropdown value={style} options={['All styles', ...STYLES.map((s) => s.label)]} onChange={setStyleFilter} className="w-[160px]" />
         <Dropdown value={sort} options={['Newest', 'Name', 'Triangles', 'Score'] as const} onChange={setSort} label="Sort" className="w-[170px]" />
         <Dropdown value={statusF} options={['Any status', 'Draft', 'Approved', 'Rejected']} onChange={setStatusF} className="w-[150px]" />
+        {tags.length > 1 && <Dropdown value={tagF} options={tags} onChange={setTagF} renderOption={(v) => (v === 'All tags' ? v : `#${v}`)} className="w-[160px]" />}
         {collections.length > 1 && <Dropdown value={collectionF} options={collections} onChange={setCollectionF} className="w-[190px]" />}
         <button onClick={() => setFavOnly((f) => !f)} className={`chip h-10 px-3.5 text-[13px] ${favOnly ? '!border-forge-500/60 text-forge-300' : 'text-ink-200'}`}>★ Favorites</button>
       </div>

@@ -36,3 +36,6 @@ Limits: 160 parts, 12 materials, 600 instances after arrays and mirrors.
 - `tests/test_registry.py`: every op's defaults validate and re-validate to the same result, and every template plan is valid.
 - `tests/test_blender_ops.py`: builds every op in Blender at its defaults plus 6 random in-range parameter sets (196 builds), mirrored, and checks for degenerate faces and inconsistent normals.
 - `engine/tools/matrix.py <out>`: builds all 25 template category × style combinations and prints their reports.
+
+## LODs
+After export, `output.export_lods()` makes a Decimate (collapse, triangulated) copy of the finished object for each ratio. The defaults are LOD1 = 50% and LOD2 = 25%. It exports each copy as `model_lod<n>.glb` and records `{level, ratio, triangles, file}` in `report.lods`. The source object is never modified, and materials, UVs and baked textures are kept. Assets under 500 triangles get no LODs. To switch LODs off, set `quality.lods = false`. Test: `tests/test_api.py::test_lod_exports`.

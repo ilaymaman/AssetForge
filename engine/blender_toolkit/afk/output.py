@@ -241,3 +241,36 @@ def verify_glb(path: str, expected_triangles: int) -> dict:
     result["ok"] = tris == expected_triangles
     result["detail"] = f"Re-imported {tris:,} triangles (expected {expected_triangles:,})"
     return result
+
+
+def _tri_count(obj) -> int:
+    dg = bpy.context.evaluated_depsgraph_get()
+    ev = obj.evaluated_get(dg)
+    mesh = ev.to_mesh()
+    try:
+        return sum(len(p.vertices) - 2 for p in mesh.polygons)
+    finally:
+        ev.to_mesh_clear()
+
+
+def export_lods(obj, out_dir: str, ratios=(0.5, 0.25), log=print) -> list:
+    """Level-of-detail GLBs: a Decimate (collapse) copy of the finished asset per ratio. Materials, UVs and baked
+    textures are kept; the source object is never modified."""
+    lods = []
+    for level, ratio in enumerate(ratios, start=1):
+        dup = obj.copy()
+        dup.data = obj.data.copy()
+        bpy.context.scene.collection.objects.link(dup)
+        mod = dup.modifiers.new("AF_LOD", "DECIMATE")
+        mod.decimate_type = "COLLAPSE"
+        mod.ratio = ratio
+        mod.use_collapse_triangulate = True
+        tris = _tri_count(dup)
+        name = f"model_lod{level}.glb"
+        export_glb(dup, os.path.join(out_dir, name))
+        mesh = dup.data
+        bpy.data.objects.remove(dup)
+        bpy.data.meshes.remove(mesh)
+        lods.append({"level": level, "ratio": ratio, "triangles": tris, "file": name})
+        log(f"LOD{level}: {tris} triangles ({int(ratio * 100)}%)")
+    return lods

@@ -15,7 +15,8 @@ Status key: ✅ done and tested · 🟡 partial · ⬜ not started. DEVELOPMENT_
 - ✅ Isolated background Blender with timeout and cancel, plus a validated op registry (28 ops) and a procedural component library.
 - ✅ Category templates, UVs, materials, Cycles PBR baking, EEVEE multi-angle renders, technical QA, and GLB/FBX/BLEND export with a re-import check.
 - ✅ Quality modes (Fast / Standard / High) on CPU or GPU.
-- ⬜ Booleans, decimation, turntables, and high-to-low-poly normal baking.
+- ✅ Automatic LODs: LOD1 (50%) and LOD2 (25%) GLBs per asset, made with Blender Decimate (collapse) on a copy, keeping materials and UVs.
+- ⬜ Booleans, turntables, and high-to-low-poly normal baking.
 
 ## Milestone 3 — AI asset generation ✅
 - ✅ 7 planners behind one interface: Claude Code, Codex, Antigravity, Gemini (legacy), OpenRouter, Ollama and rule-based.
@@ -62,4 +63,4 @@ Status key: ✅ done and tested · 🟡 partial · ⬜ not started. DEVELOPMENT_
 ## Next
 1. Exercise an Open Cloud upload with a real API key, then insert the uploaded asset in Studio.
 2. An image-generation provider for the Concept stage.
-3. Toolkit: booleans and decimation (LODs).
+3. Toolkit: booleans.

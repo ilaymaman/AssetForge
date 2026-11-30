@@ -53,6 +53,7 @@ export interface Report {
   summary: { groups: Record<string, 'pass' | 'warn' | 'fail'>; passed: number; warnings: number; failed: number; total: number; technical_score: number }
   files: Record<string, string>
   total_s: number
+  lods?: { level: number; ratio: number; triangles: number; file: string }[]
   textures?: { resolution: number; samples: number; device: string; timings_s: Record<string, number> } | null
   renders?: { engine: string; size: number } | null
 }

@@ -28,13 +28,14 @@ If anything looks wrong, open **Settings → Installation diagnostics → Run di
    - **Modify with words**, which creates a new version.
    - **Material variants**: geometry-locked reskins.
    - **Send to Roblox**.
-   - **More**: download GLB, FBX or .blend; duplicate; delete.
+   - **Tags**: add or remove tags. The Library can search and filter by them.
+   - **More**: download GLB, FBX, .blend and the LOD1/LOD2 GLBs (lower-detail copies at 50% and 25% of the triangles, for distant views); duplicate; delete.
 
 Versions are never overwritten. Restore any version from the Versions tab.
 
 ## Library (Ctrl+3)
 
-Search, filter (style, status, favourites, collection) and sort your assets. Batch generation can put new assets into a collection. Asset tags can only be set through the engine API (`PATCH /assets/{id}`); the UI has no tag editor yet.
+Search, filter (style, status, tag, favourites, collection) and sort your assets. Search also matches tags. Batch generation can put new assets into a collection.
 
 ## Workflows (Ctrl+4)
 

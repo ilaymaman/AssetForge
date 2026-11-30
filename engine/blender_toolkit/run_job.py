@@ -124,6 +124,11 @@ def main():
     files["fbx"] = os.path.basename(output.export_fbx(obj, os.path.join(out_dir, "model.fbx")))
     files["blend"] = os.path.basename(output.save_blend(os.path.join(out_dir, "model.blend")))
     files["thumbnail"] = "thumbnail.png"
+    lods = []
+    if quality.get("lods", True) and result["stats"]["triangles"] >= 500:
+        lods = output.export_lods(obj, out_dir, log=log)
+        for lod in lods:
+            files[f"lod{lod['level']}"] = lod["file"]
     export_check = output.verify_glb(os.path.join(out_dir, "model.glb"), result["stats"]["triangles"])
     log(f"Export verification: {export_check['detail']}")
     result["checks"].append({
@@ -139,6 +144,7 @@ def main():
         "checks": result["checks"],
         "summary": summary,
         "files": files,
+        "lods": lods,
         "uv_method": method,
         "textures": bake_info,
         "renders": renders,

@@ -157,3 +157,20 @@ def test_diagnostics_and_job_retry(tmp_path):
         r = c.post("/jobs/crashed1/retry")
         assert r.status_code == 201 and r.json()["id"] != "crashed1"
         assert c.get("/jobs/crashed1").json()["status"] == "failed"  # original kept in history
+
+
+@pytest.mark.skipif(not HAS_BLENDER, reason="Blender not installed")
+def test_lod_exports(client):
+    """LOD1/LOD2 GLBs are decimated copies (~50% / ~25%) of the finished asset, downloadable and valid."""
+    j = client.post("/jobs", json={"prompt": "treasure chest", "style": "stylized", "quality": "Fast"}).json()
+    done = _wait(client, j["id"])
+    assert done["status"] == "succeeded", done.get("error")
+    a = client.get(f"/assets/{done['asset_id']}").json()
+    full = a["report"]["stats"]["triangles"]
+    lods = a["report"]["lods"]
+    assert [l["level"] for l in lods] == [1, 2]
+    assert full > lods[0]["triangles"] > lods[1]["triangles"] > 0
+    assert 0.35 < lods[0]["triangles"] / full < 0.65 and 0.12 < lods[1]["triangles"] / full < 0.4
+    for key in ("lod1", "lod2"):
+        r = client.get(a["files"][key])
+        assert r.status_code == 200 and r.content[:4] == b"glTF"

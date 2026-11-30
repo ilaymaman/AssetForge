@@ -55,10 +55,10 @@ User data lives in `%LOCALAPPDATA%\AssetForge`; set `ASSETFORGE_DATA` to change 
 
 ## What it does (all tested — see TESTING.md and docs/acceptance/REPORT.md)
 
-- **Generation:** prompt → validated model plan → Blender build → UVs → materials → Cycles-baked PBR maps → 5 renders plus a wireframe → technical QA (15 measured checks) → AI visual review → bounded repair → GLB/FBX/.blend export with a re-import check.
+- **Generation:** prompt → validated model plan → Blender build → UVs → materials → Cycles-baked PBR maps → 5 renders plus a wireframe → technical QA (15 measured checks) → AI visual review → bounded repair → GLB/FBX/.blend export with a re-import check → automatic LOD1/LOD2 GLBs (50% / 25% triangles).
 - **Planners:** Claude Code, Codex, Antigravity, Gemini, OpenRouter and Ollama, plus an offline rule-based planner (5 categories × 10 styles). AI output is always validated data, never code.
 - **Styles:** 10 built-in styles that change geometry, not just colour; custom styles from your own references, with AI analysis; import and export.
-- **Assets:** versions, modify by words, restore, approve or reject with feedback, geometry-locked reskins (hash-verified), batch generation, collections and enforced constraints.
+- **Assets:** tags (searchable and filterable in the Library), versions, modify by words, restore, approve or reject with feedback, geometry-locked reskins (hash-verified), batch generation, collections and enforced constraints.
 - **Workflows:** a node editor with 23 node types, conditionals, controlled repair, human approval and 15 templates.
 - **Agents and skills:** configurable agents with enforced permissions, plus an editable, versioned skill library.
 - **Knowledge:** project and global knowledge with relevance retrieval, learning from feedback (you accept or reject each proposal), and Obsidian sync.

@@ -27,7 +27,7 @@ from .jobs import JobManager, STAGES
 from .planner import QUALITY_MODES, STYLE_PARAMS, TARGET_LIMITS, PlanError, RuleBasedPlanner, supported_categories
 
 STYLE_PATTERN = "^(stylized|lowpoly|studded|realistic|simulator|cartoon|stylized_realism|scifi|handpainted|voxel|custom_[a-z0-9]{8})$"
-ASSET_FILES = {"model.glb", "model.fbx", "model.blend", "thumbnail.png", "report.json"}
+ASSET_FILES = {"model.glb", "model.fbx", "model.blend", "thumbnail.png", "report.json", "model_lod1.glb", "model_lod2.glb"}
 SUBDIR_FILE = re.compile(r"(textures|renders)/[a-z_]{1,32}\.png")
 
 
