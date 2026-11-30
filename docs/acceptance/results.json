@@ -2,8 +2,8 @@
   "environment": {
     "python": "3.12.5",
     "blender": "5.3.0",
-    "ai_provider": "antigravity",
-    "minutes": 2.1
+    "ai_provider": "claude-code",
+    "minutes": 0.1
   },
   "results": [
     {
@@ -151,10 +151,10 @@
     {
       "id": 11,
       "name": "Roblox compatibility",
-      "status": "PARTIAL",
-      "seconds": 0.2,
-      "ran_at": "2026-11-30 02:09",
-      "detail": "Roblox-ready payload: 6160 tris, [5.7229, 3.5271, 4.0033] studs (1 stud = 0.28 m), front \u2212Z, 4 MeshParts; FBX/GLB exports present; plugin {'selene': 'ok', 'rojo build': 'ok'}. Pending: import inside Roblox Studio by the user (Studio access was not granted to the agent).",
+      "status": "PASS",
+      "seconds": 3.7,
+      "ran_at": "2026-11-30 12:45",
+      "detail": "Roblox-ready payload: 6160 tris, [5.7229, 3.5271, 3.9354] studs (1 stud = 0.28 m), front \u2212Z, 4 MeshParts; FBX/GLB exports present; plugin {'selene': 'ok', 'rojo build': 'ok'}. Verified in Roblox Studio by user (project owner), in Roblox Studio on 2026-11-30: Plugin installed via Settings -> Roblox Studio (AssetForge.rbxm into %LOCALAPPDATA%/Roblox/Plugins); Paired with a 6-digit code: engine record 'Roblox Studio - Place1' paired 12:41:40, authenticated plugin requests until 12:43:02; Library browse, Insert preview and Show with R15 character on a generated weapon ('Crescent Dragon Sword') reported working by the user. Not covered: Open Cloud upload (needs the user's API key) was not exercised.",
       "evidence": [],
       "trace": null
     },

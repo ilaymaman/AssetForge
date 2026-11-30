@@ -255,6 +255,13 @@ def t11(ctx):
             tools[name] = "ok" if r.returncode == 0 else f"exit {r.returncode}"
         except OSError as exc:
             tools[name] = f"not run ({exc.__class__.__name__})"
+    manual = (json.loads((OUT / "manual.json").read_text(encoding="utf-8")) if (OUT / "manual.json").is_file() else {}).get("11")
+    auto = (f"Roblox-ready payload: {m['triangle_count']} tris, {m['size']} studs (1 stud = 0.28 m), front −Z, {len(m['groups'])} MeshParts; "
+            f"FBX/GLB exports present; plugin {tools}.")
+    if manual:
+        return {"status": "PASS",
+                "detail": f"{auto} Verified in Roblox Studio by {manual['verified_by']} on {manual['date']}: " + "; ".join(manual["steps"])
+                          + f". Not covered: {manual['not_covered']}."}
     return {"status": "PARTIAL",
             "detail": f"Roblox-ready payload: {m['triangle_count']} tris, {m['size']} studs (1 stud = 0.28 m), front −Z, {len(m['groups'])} MeshParts; "
                       f"FBX/GLB exports present; plugin {tools}. Pending: import inside Roblox Studio by the user (Studio access was not granted to the agent)."}

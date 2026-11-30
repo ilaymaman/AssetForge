@@ -45,21 +45,21 @@ Status key: ✅ done and tested · 🟡 partial · ⬜ not started. DEVELOPMENT_
 - ✅ Feedback learning: Knowledge Manager proposals, used only after you accept them; promotion to skills.
 - ✅ Optional two-way Obsidian sync.
 
-## Milestone 9 — Roblox Studio integration 🟡
+## Milestone 9 — Roblox Studio integration ✅
 - ✅ Luau companion plugin: authenticated pairing, library, previews, versions, comparison, R15 scale and grip preview, insertion settings, manual-import guide.
 - ✅ Roblox payloads (1 stud = 0.28 m, front −Z, bottom-centre pivot).
 - ✅ Approval-gated Open Cloud Model uploads with operation polling and moderation state; DPAPI-encrypted key.
-- 🟡 Not yet run inside Roblox Studio by the automated tests. The agent was not given Studio access, so it must be checked by hand. Engine contract tests, selene, luau-lsp (Roblox API definitions) and the rojo build pass.
+- ✅ Verified in Roblox Studio by the user (2026-11-30): pairing, library, preview insert, R15 grip preview. Open Cloud upload still needs a real API key to exercise.
 
 ## Milestone 10 — Production polish ✅
 - ✅ Windows installer (electron-builder NSIS, per-user), first-run Python runtime setup, clean-install test on the packaged app.
 - ✅ Crash recovery: engine watchdog, interrupted-job recovery, job retry, graceful shutdown.
 - ✅ Installation diagnostics (UI and API), accessibility pass, responsive overflow fixes.
-- ✅ Acceptance runner for the 18 tests in spec §28: 17 pass and 1 is partial (Roblox inside Studio). Evidence is recorded, and there's a user guide and system docs.
+- ✅ Acceptance runner for the 18 tests in spec §28: 18 of 18 pass (Test 11 confirmed in Studio by the user). Evidence is recorded, and there's a user guide and system docs.
 - ✅ Top-bar selectors usable at every width; heavy pages code-split (main bundle 1.88 MB → 446 KB).
 - ⬜ Code signing for the installer; auto-update.
 
 ## Next
-1. Verify the plugin by hand in Roblox Studio: pair it, preview-insert an asset, upload with a key, then insert the uploaded asset.
+1. Exercise an Open Cloud upload with a real API key, then insert the uploaded asset in Studio.
 2. An image-generation provider for the Concept stage.
 3. Toolkit: booleans and decimation (LODs).

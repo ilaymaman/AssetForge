@@ -71,7 +71,7 @@ User data lives in `%LOCALAPPDATA%\AssetForge`; set `ASSETFORGE_DATA` to change 
 ## Known limitations
 
 - **Concept stage:** no image-generation provider yet, so the stage is reported as skipped.
-- **Roblox plugin:** not yet exercised inside Studio by automated tests; verify it by hand (ROADMAP.md).
+- **Roblox Open Cloud upload:** built and tested against a mocked API; not yet run with a real key.
 - **Sandboxing:** Blender and the AI CLIs are not OS-sandboxed. Only AssetForge's own code runs; see SECURITY.md.
 - **Installer:** unsigned.
 
