@@ -8,8 +8,8 @@
  */
 'use strict'
 
-const { app, BrowserWindow, protocol, net, ipcMain, shell, session, dialog } = require('electron')
-const { spawn } = require('node:child_process')
+const { app, BrowserWindow, protocol, ipcMain, shell, session } = require('electron')
+const { spawn, spawnSync } = require('node:child_process')
 const crypto = require('node:crypto')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -26,9 +26,19 @@ const TOKEN = crypto.randomBytes(32).toString('hex')
 const APP_ORIGIN = 'app://assetforge'
 const DEV_URL = 'http://localhost:5173'
 
+if (process.env.ASSETFORGE_USER_DATA) app.setPath('userData', process.env.ASSETFORGE_USER_DATA) // clean-install tests
+
 let engine = null
 let engineLog = []
 let win = null
+let stopping = false
+let crashes = []
+const RUNTIME_DIR = () => path.join(app.getPath('userData'), 'runtime')
+const RUNTIME_PY = () => path.join(RUNTIME_DIR(), 'venv', 'Scripts', 'python.exe')
+const REQUIREMENTS = path.join(ENGINE_DIR, 'requirements.txt')
+// phase: checking | needs-python | needs-setup | installing | starting | ready | crashed | error
+const runtime = { phase: 'checking', python: null, pythonVersion: null, log: [], error: null }
+const rlog = (line) => { runtime.log.push(line); runtime.log = runtime.log.slice(-300) }
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true } }])
 
@@ -37,29 +47,124 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 // ----------------------------------------------------------------------------------------------- engine process
+const requirementsHash = () => crypto.createHash('sha256').update(fs.readFileSync(REQUIREMENTS)).digest('hex').slice(0, 16)
+
+/** The engine's Python: the dev checkout's venv, else the per-user runtime created by first-run setup. */
 function findPython() {
-  const candidates = [
-    path.join(ENGINE_DIR, '.venv', 'Scripts', 'python.exe'),
-    path.join(app.getPath('userData'), 'runtime', 'venv', 'Scripts', 'python.exe'),
-  ]
-  return candidates.find((p) => fs.existsSync(p)) || null
+  const dev = path.join(ENGINE_DIR, '.venv', 'Scripts', 'python.exe')
+  if (!app.isPackaged && fs.existsSync(dev)) return dev
+  const marker = path.join(RUNTIME_DIR(), 'ok.json')
+  if (fs.existsSync(RUNTIME_PY()) && fs.existsSync(marker)) {
+    try { if (JSON.parse(fs.readFileSync(marker, 'utf8')).requirements === requirementsHash()) return RUNTIME_PY() } catch { /* reinstall */ }
+  }
+  return null
+}
+
+/** A system Python >= 3.11 to create the runtime venv from (py launcher first, then PATH). */
+function findBasePython() {
+  const candidates = [['py', ['-3.12']], ['py', ['-3.13']], ['py', ['-3.11']], ['py', ['-3']], ['python', []], ['python3', []]]
+  for (const [cmd, pre] of candidates) {
+    const r = spawnSync(cmd, [...pre, '-c', "import sys;print(sys.executable);print('%d.%d' % sys.version_info[:2])"], { encoding: 'utf8', timeout: 10000, windowsHide: true })
+    if (r.status !== 0 || !r.stdout) continue
+    const [exe, ver] = r.stdout.trim().split(/\r?\n/)
+    const [maj, min] = (ver || '').split('.').map(Number)
+    if (maj === 3 && min >= 11 && exe && fs.existsSync(exe.trim())) return { exe: exe.trim(), version: ver }
+  }
+  return null
+}
+
+function checkRuntime() {
+  runtime.error = null
+  if (findPython()) { runtime.phase = 'starting'; return true }
+  const base = findBasePython()
+  runtime.python = base ? base.exe : null
+  runtime.pythonVersion = base ? base.version : null
+  runtime.phase = base ? 'needs-setup' : 'needs-python'
+  return false
+}
+
+function run(cmd, args) {
+  return new Promise((resolve) => {
+    rlog(`> ${path.basename(cmd)} ${args.join(' ')}`)
+    const p = spawn(cmd, args, { windowsHide: true, env: { ...process.env, PIP_NO_INPUT: '1', PIP_DISABLE_PIP_VERSION_CHECK: '1' } })
+    const keep = (b) => b.toString().split(/\r?\n/).filter(Boolean).forEach(rlog)
+    p.stdout.on('data', keep)
+    p.stderr.on('data', keep)
+    p.on('error', (e) => { rlog(String(e)); resolve(1) })
+    p.on('exit', (code) => resolve(code ?? 1))
+  })
+}
+
+/** First-run setup: create a private venv and install the engine's requirements (started by the user in the UI). */
+async function setupRuntime() {
+  if (runtime.phase === 'installing') return
+  const base = findBasePython()
+  if (!base) { runtime.phase = 'needs-python'; return }
+  runtime.phase = 'installing'
+  runtime.error = null
+  runtime.log = []
+  fs.mkdirSync(RUNTIME_DIR(), { recursive: true })
+  const venv = path.join(RUNTIME_DIR(), 'venv')
+  let code = fs.existsSync(RUNTIME_PY()) ? 0 : await run(base.exe, ['-m', 'venv', venv])
+  if (code === 0) code = await run(RUNTIME_PY(), ['-m', 'pip', 'install', '--upgrade', 'pip'])
+  if (code === 0) code = await run(RUNTIME_PY(), ['-m', 'pip', 'install', '-r', REQUIREMENTS])
+  if (code !== 0) {
+    runtime.phase = 'error'
+    runtime.error = 'Installing the engine packages failed (see the log). Check your internet connection and try again.'
+    return
+  }
+  fs.writeFileSync(path.join(RUNTIME_DIR(), 'ok.json'), JSON.stringify({ requirements: requirementsHash(), python: base.version, at: new Date().toISOString() }))
+  rlog('Runtime ready.')
+  runtime.phase = 'starting'
+  await bootEngine()
 }
 
 function startEngine() {
   const python = findPython()
   if (!python) {
-    engineLog.push('Python runtime not found. Run the first-time setup (see README: Install).')
-    return
+    engineLog.push('Python runtime not found: first-run setup is required.')
+    return false
   }
   const env = { ...process.env, ASSETFORGE_TOKEN: TOKEN, ASSETFORGE_PORT: String(PORT), ASSETFORGE_ORIGINS: `${APP_ORIGIN},${DEV_URL}`, PYTHONUNBUFFERED: '1' }
-  engine = spawn(python, [path.join(ENGINE_DIR, 'run_engine.py')], { cwd: ENGINE_DIR, env, windowsHide: true })
+  if (app.isPackaged) {
+    env.PYTHONDONTWRITEBYTECODE = '1' // the install folder may be read-only
+    env.ASSETFORGE_PLUGIN_FILE = path.join(process.resourcesPath, 'roblox-plugin', 'AssetForge.rbxm')
+  }
+  stopping = false
+  const proc = spawn(python, [path.join(ENGINE_DIR, 'run_engine.py')], { cwd: ENGINE_DIR, env, windowsHide: true })
+  engine = proc
   const keep = (b) => { engineLog.push(...b.toString().split(/\r?\n/).filter(Boolean)); engineLog = engineLog.slice(-400) }
-  engine.stdout.on('data', keep)
-  engine.stderr.on('data', keep)
-  engine.on('exit', (code) => { engineLog.push(`engine exited with code ${code}`); engine = null })
+  proc.stdout.on('data', keep)
+  proc.stderr.on('data', keep)
+  proc.on('exit', (code) => {
+    engineLog.push(`engine exited with code ${code}`)
+    if (engine === proc) engine = null
+    if (stopping) return
+    // watchdog: restart a crashed engine (the engine itself marks interrupted jobs as failed on start)
+    const now = Date.now()
+    crashes = [...crashes.filter((t) => now - t < 120000), now]
+    if (crashes.length <= 3) {
+      runtime.phase = 'starting'
+      engineLog.push(`Engine stopped unexpectedly: restarting (attempt ${crashes.length}/3)`)
+      setTimeout(() => { bootEngine() }, 1500 * crashes.length)
+    } else {
+      runtime.phase = 'crashed'
+      runtime.error = 'The engine keeps stopping. Check the engine log or Diagnostics, then restart it.'
+    }
+  })
+  return true
+}
+
+async function bootEngine() {
+  if (!startEngine()) { checkRuntime(); return false }
+  const ok = await waitForEngine()
+  if (ok) { runtime.phase = 'ready'; runtime.error = null }
+  else if (runtime.phase !== 'crashed') { runtime.phase = 'error'; runtime.error = `The engine did not start.\n${engineLog.slice(-8).join('\n')}` }
+  return ok
 }
 
 function stopEngine() {
+  stopping = true
   if (!engine) return
   const pid = engine.pid
   try {
@@ -163,8 +268,25 @@ ipcMain.handle('af:restart-engine', async (event) => {
   if (!trusted(event)) return false
   stopEngine()
   await new Promise((r) => setTimeout(r, 800))
-  startEngine()
-  return waitForEngine()
+  crashes = []
+  return bootEngine()
+})
+ipcMain.handle('af:runtime', (event) => (trusted(event) ? { ...runtime, log: runtime.log.slice(-120) } : null))
+ipcMain.handle('af:runtime-setup', async (event) => {
+  if (!trusted(event)) return false
+  if (!['needs-setup', 'error', 'needs-python'].includes(runtime.phase)) return false
+  setupRuntime() // progress is polled via af:runtime
+  return true
+})
+ipcMain.handle('af:runtime-recheck', async (event) => {
+  if (!trusted(event)) return null
+  if (checkRuntime()) bootEngine()
+  return { ...runtime, log: [] }
+})
+ipcMain.handle('af:open-python-download', async (event) => {
+  if (!trusted(event)) return false
+  await shell.openExternal('https://www.python.org/downloads/windows/')
+  return true
 })
 
 // ----------------------------------------------------------------------------------------------- lifecycle
@@ -173,12 +295,10 @@ app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(
 app.whenReady().then(async () => {
   registerAppProtocol()
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false)) // no camera/mic/geolocation/etc.
-  startEngine()
-  const ok = await waitForEngine()
-  if (!ok && !engine) {
-    dialog.showErrorBox('AssetForge Engine', `The engine could not start.\n\n${engineLog.slice(-8).join('\n')}`)
-  }
+  // The window opens immediately; first-run setup and engine start-up progress are shown inside the app.
+  const ready = checkRuntime()
   await createWindow()
+  if (ready) bootEngine()
 })
 
 app.on('window-all-closed', () => app.quit())

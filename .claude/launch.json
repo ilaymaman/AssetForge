@@ -1,7 +1,39 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "studio", "runtimeExecutable": "npm", "runtimeArgs": ["--prefix", "apps/studio", "run", "dev"], "port": 5173 },
-    { "name": "engine", "runtimeExecutable": "engine/.venv/Scripts/python.exe", "runtimeArgs": ["engine/run_engine.py"], "port": 8765 }
+    {
+      "name": "studio",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "apps/studio",
+        "run",
+        "dev"
+      ],
+      "port": 5173
+    },
+    {
+      "name": "engine",
+      "runtimeExecutable": "engine/.venv/Scripts/python.exe",
+      "runtimeArgs": [
+        "engine/run_engine.py"
+      ],
+      "port": 8765
+    },
+    {
+      "name": "teaser",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "marketing/teaser",
+        "run",
+        "dev",
+        "--",
+        "--no-open",
+        "--port",
+        "3000"
+      ],
+      "port": 3000
+    }
   ]
 }

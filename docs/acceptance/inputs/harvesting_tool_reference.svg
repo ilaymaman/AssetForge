@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Original concept sketch for acceptance Test 2: a stylized harvesting pickaxe (CC0, drawn for AssetForge). -->
+  <rect width="512" height="512" fill="#e9e4da"/>
+  <g transform="rotate(-35 256 256)">
+    <rect x="240" y="120" width="32" height="330" rx="12" fill="#9a6235" stroke="#3b2414" stroke-width="6"/>
+    <rect x="236" y="330" width="40" height="70" rx="8" fill="#5b3a22" stroke="#3b2414" stroke-width="6"/>
+    <line x1="238" y1="345" x2="274" y2="358" stroke="#2c1b10" stroke-width="5"/>
+    <line x1="238" y1="365" x2="274" y2="378" stroke="#2c1b10" stroke-width="5"/>
+    <path d="M96 150 C160 96 352 96 416 150 L392 168 C330 132 182 132 120 168 Z" fill="#8c95a3" stroke="#2f343c" stroke-width="7" stroke-linejoin="round"/>
+    <rect x="226" y="104" width="60" height="64" rx="10" fill="#6c7584" stroke="#2f343c" stroke-width="7"/>
+    <circle cx="256" cy="136" r="9" fill="#d9a441" stroke="#2f343c" stroke-width="4"/>
+  </g>
+  <text x="24" y="488" font-family="Segoe UI, Arial" font-size="20" fill="#5a5249">ref: chunky pickaxe · iron head · wooden handle · leather grip</text>
+</svg>

@@ -10,6 +10,14 @@ interface DesktopBridge {
   engineLog: () => Promise<string[]>
   openDataFolder: () => Promise<boolean>
   restartEngine: () => Promise<boolean>
+  runtime?: () => Promise<RuntimeState | null>
+  setupRuntime?: () => Promise<boolean>
+  recheckRuntime?: () => Promise<RuntimeState | null>
+  openPythonDownload?: () => Promise<boolean>
+}
+export interface RuntimeState {
+  phase: 'checking' | 'needs-python' | 'needs-setup' | 'installing' | 'starting' | 'ready' | 'crashed' | 'error'
+  python: string | null; pythonVersion: string | null; log: string[]; error: string | null
 }
 /** Present only inside the Electron app (preload bridge); the browser dev build runs without it. */
 export const desktop: DesktopBridge | undefined = (window as unknown as { assetforge?: DesktopBridge }).assetforge
@@ -149,6 +157,7 @@ interface EngineState {
   selectAsset: (id: string | null) => void
   submit: (body: { references?: string[]; prompt: string; style: string; export_target: string; project: string; provider: string; quality: string; triangles?: number; materials?: number; size?: [number, number, number] }) => Promise<Job>
   cancel: (id: string) => Promise<void>
+  retry: (id: string) => Promise<void>
   toggleFavorite: (a: Asset) => Promise<void>
   patchAsset: (id: string, body: Partial<Pick<Asset, 'status' | 'feedback' | 'tags' | 'collection' | 'name'>>) => Promise<void>
   modify: (id: string, instruction: string, provider: string, quality: string) => Promise<Job>
@@ -250,6 +259,12 @@ export function EngineProvider({ children }: { children: ReactNode }) {
         return job
       },
       cancel: async (id) => { await api(`/jobs/${id}/cancel`, { method: 'POST' }) },
+      retry: async (id) => {
+        const job = await api<Job>(`/jobs/${id}/retry`, { method: 'POST' })
+        setJobs((js) => [job, ...js.filter((x) => x.id !== job.id)])
+        setLogs([])
+        setActiveId(job.id)
+      },
       toggleFavorite: async (a) => {
         const next = await api<Asset>(`/assets/${a.id}`, { method: 'PATCH', body: JSON.stringify({ favorite: !a.favorite }) })
         setAssets((as) => as.map((x) => (x.id === a.id ? next : x)))

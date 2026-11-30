@@ -1,18 +1,34 @@
-import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useState } from 'react'
+import { AnimatePresence, MotionConfig, motion } from 'motion/react'
+import { Suspense, lazy, useEffect, useState, type ComponentType } from 'react'
 import { MobileNav, NAV, Sidebar, TopBar } from './components/Shell'
 import { Toaster } from './components/ui'
 import { EngineProvider } from './lib/engine'
 import { AppProvider, useApp, type PageId } from './lib/store'
 import { DashboardPage, LibraryPage, SettingsPage } from './pages/Pages'
-import { AgentsPage } from './pages/AgentsPage'
-import { WorkflowsPage } from './pages/WorkflowsPage'
-import { StylesPage } from './pages/StylesPage'
 import { RobloxApprovals } from './components/Roblox'
-import { KnowledgePage } from './pages/KnowledgePage'
-import { StudioPage } from './studio/StudioPage'
+import { SetupScreen } from './components/SetupScreen'
 
-const PAGES: Record<PageId, () => React.JSX.Element> = {
+// Heavy pages (Three.js viewport, React Flow) are code-split and prefetched when the browser is idle.
+const loaders = {
+  studio: () => import('./studio/StudioPage').then((m) => ({ default: m.StudioPage })),
+  workflows: () => import('./pages/WorkflowsPage').then((m) => ({ default: m.WorkflowsPage })),
+  agents: () => import('./pages/AgentsPage').then((m) => ({ default: m.AgentsPage })),
+  styles: () => import('./pages/StylesPage').then((m) => ({ default: m.StylesPage })),
+  knowledge: () => import('./pages/KnowledgePage').then((m) => ({ default: m.KnowledgePage })),
+}
+const StudioPage = lazy(loaders.studio)
+const WorkflowsPage = lazy(loaders.workflows)
+const AgentsPage = lazy(loaders.agents)
+const StylesPage = lazy(loaders.styles)
+const KnowledgePage = lazy(loaders.knowledge)
+const prefetch = () => Object.values(loaders).forEach((l) => l().catch(() => {}))
+if (typeof window !== 'undefined') {
+  const ric = (window as unknown as { requestIdleCallback?: (cb: () => void) => void }).requestIdleCallback
+  if (ric) ric(prefetch)
+  else setTimeout(prefetch, 1500)
+}
+
+const PAGES: Record<PageId, ComponentType> = {
   dashboard: DashboardPage,
   studio: StudioPage,
   library: LibraryPage,
@@ -58,23 +74,28 @@ function Layout() {
               exit={{ opacity: 0, y: -6, filter: 'blur(4px)' }}
               transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
             >
-              <Page />
+              <Suspense fallback={<div className="grid h-full place-items-center text-[13px] text-ink-500" role="status">Loading…</div>}>
+                <Page />
+              </Suspense>
             </motion.div>
           </AnimatePresence>
         </main>
       </div>
       <Toaster />
       <RobloxApprovals />
+      <SetupScreen />
     </div>
   )
 }
 
 export default function App() {
   return (
+    <MotionConfig reducedMotion="user">
     <AppProvider>
       <EngineProvider>
         <Layout />
       </EngineProvider>
     </AppProvider>
+    </MotionConfig>
   )
 }

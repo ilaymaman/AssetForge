@@ -49,3 +49,42 @@ Evidence:
 1. Once the user re-authenticates, run real Claude plans across categories (lantern, pickaxe, shield, crystal, furniture) and tune the skills based on what goes wrong.
 2. Milestone 1 gap: the Electron shell (contextIsolation, preload bridge, CSP, managed engine process, local auth token).
 3. Milestone 5: AI visual review of the real renders, feeding plan repairs with versions.
+
+## 2026-11-29/30 — Milestones 5–9 (see commits 4e6e504, ee85606, 6e4b348, 9bd4a5f, 65921a3)
+- **M5/6:** AI visual review of the real renders, a bounded repair loop that keeps every version, modify-by-words, geometry-locked reskins verified by hashes, batch generation, and enforced asset constraints. A real AI review found a wood-grain direction bug, and the fix is per-face grain direction.
+- **M1 gap:** the Electron shell (sandboxed renderer, `app://` with CSP, per-launch engine token, 13-check smoke test).
+- **M4/7:** 10 styles with 50 original reference renders, custom styles with AI analysis, a workflow engine (23 node types, 15 templates, React Flow builder), configurable agents, and an editable versioned skill library.
+- **M8:** knowledge base with project isolation, feedback proposals that are used only after you accept them, promotion to skills, and Obsidian sync.
+- **M9:** Roblox Studio plugin (Luau/Rojo; selene, luau-lsp and rojo build pass), scoped pairing tokens, stud-scale mesh/texture payloads, and approval-gated Open Cloud uploads. It has **not** been run inside Studio yet because the agent had no Studio access.
+
+## 2026-11-30 — Milestone 10: production polish
+- **Recovery:** an Electron watchdog restarts a crashed engine (3 tries in 2 minutes). The smoke test kills the engine and checks that it comes back. Failed jobs can be retried through `POST /jobs/{id}/retry`, which keeps the original job. Graceful shutdown joins the worker threads before closing the database. A test exposed the race where a job wrote to the database after it had closed.
+- **Installation:** first-run runtime setup in the UI creates a venv in the profile and pip-installs the runtime requirements once the user clicks. The electron-builder NSIS installer `AssetForge-AI-Setup-0.1.0.exe` is 127 MB and unsigned. The clean-install test on the packaged app passes 12/12: setup, engine start, diagnostics, first asset, and the data location.
+- **Diagnostics:** an engine `/diagnostics` endpoint and a Settings panel. The first run caught a Windows bug in the writability probe (a file was deleted while still open), which is now fixed with a regression test.
+- **Agents:** action permissions are now enforced. Previously they were only stored.
+- **UI:**
+  - Fixed grid overflow at phone width.
+  - Fixed a stale "AI planning not wired yet" status on the Dashboard.
+  - Added global `:focus-visible` rings and `MotionConfig reducedMotion="user"`.
+  - Added a Retry button on failed jobs.
+  - Code-splitting the heavy pages is started; the rebuild still needs verifying.
+- **Acceptance runner (`engine/tools/acceptance.py`, Claude Code as the AI provider):**
+  - 15 pass, 1 partial (11, Roblox in Studio) and 2 fail.
+  - Test 8 compared reskins against v1 after Test 7 had added v2. The script is fixed to use the current version; a rerun is pending.
+  - Test 13 hit Claude Code's 5-hour usage limit and needs a rerun.
+- **UI evidence:** `apps/desktop/tests/screens.mjs` passes its 12 viewport and page checks.
+- **Docs:** new ARCHITECTURE, USER_GUIDE, TESTING, STYLE_SYSTEM, WORKFLOW_SYSTEM and AGENTS docs. README, ROADMAP, SECURITY, PROVIDERS, SKILL_SYSTEM and CLAUDE.md were rewritten or updated.
+- **Teaser video:** a 49 s Remotion teaser in `marketing/teaser`, built from real screenshots and GLBs.
+- **Top bar fix (reported by the user):** the provider, style and export selectors were cut off and couldn't be used.
+  - Cause: the unlayered `.panel` CSS (`position: relative`) overrode Tailwind's `absolute`, so every dropdown list was laid out in flow. That stretched the trigger, and the header centred it off-screen. Toolbar popovers and the camera menu had the same bug.
+  - Fix: component classes now live in `@layer components`.
+  - The selectors show full labels at xl and above, compact icons from md to xl, and sit in the mobile drawer (opening upwards) below md. Lists scroll.
+  - Checked at 1600, 1280, 1100, 900 and 390 px: nothing clipped and no overflow.
+- **Performance:** the heavy pages are code-split, and idle prefetch loads the rest in the background. The main bundle went from 1.88 MB to 446 KB; the viewport chunk is 1.12 MB and React Flow is 267 KB. `AssetCard` moved out of `StudioPage`, so the Library doesn't pull in Three.js.
+- **Final results:**
+  - Engine: 139 passed.
+  - Desktop smoke: 15/15. The library check now opens the Library page itself, because the app restores the last page.
+  - Clean install on the packaged app: 12/12.
+  - UI evidence: 12/12.
+  - Acceptance: 17 PASS and 1 PARTIAL. Test 8 passes after the script fix. Test 13 passed with Antigravity: the triangle gate sent the asset to the repair branch, and the AI cut it from 6,192 to 1,876 triangles.
+- **Still open:** run the Roblox plugin inside Studio by hand (Test 11), and code-sign the installer.

@@ -33,7 +33,7 @@ export function PanelHeader({ icon, title, subtitle, right }: { icon: ReactNode;
 
 /** Accessible dropdown with animated menu. */
 export function Dropdown<T extends string>({
-  value, options, onChange, label, icon, className = '', align = 'left', renderOption,
+  value, options, onChange, label, icon, className = '', align = 'left', renderOption, compact = false, up = false,
 }: {
   value: T
   options: readonly T[]
@@ -43,6 +43,10 @@ export function Dropdown<T extends string>({
   className?: string
   align?: 'left' | 'right'
   renderOption?: (v: T) => ReactNode
+  /** Show only the icon below the xl breakpoint (the list still shows full names). */
+  compact?: boolean
+  /** Open the list above the trigger (for pickers near the bottom of the screen). */
+  up?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -62,11 +66,13 @@ export function Dropdown<T extends string>({
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="listbox"
         aria-expanded={open}
+        aria-label={label ? `${label}: ${value}` : undefined}
+        title={compact ? `${label ?? ''}${label ? ': ' : ''}${value}` : undefined}
         className="chip focus-ring flex h-10 w-full items-center gap-2.5 px-3.5 text-[13.5px]"
       >
         {label && <span className="hidden text-ink-300 2xl:inline">{label}</span>}
         {icon && <span className="text-forge-400 [&_svg]:size-[17px]">{icon}</span>}
-        <span className="truncate font-medium text-ink-100">{renderOption ? renderOption(value) : value}</span>
+        <span className={`min-w-0 truncate font-medium text-ink-100 ${compact ? 'hidden xl:inline' : ''}`}>{renderOption ? renderOption(value) : value}</span>
         <motion.span animate={{ rotate: open ? 180 : 0 }} className="ml-auto text-ink-300">
           <ChevronDown size={16} />
         </motion.span>
@@ -79,7 +85,7 @@ export function Dropdown<T extends string>({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -4, scale: 0.98 }}
             transition={{ duration: 0.16, ease }}
-            className={`panel absolute top-full z-50 mt-2 min-w-full origin-top overflow-hidden p-1.5 ${align === 'right' ? 'right-0' : 'left-0'}`}
+            className={`panel absolute ${up ? 'bottom-full mb-2 origin-bottom' : 'top-full mt-2 origin-top'} z-50 max-h-[min(70vh,520px)] min-w-full w-max max-w-[min(340px,90vw)] overflow-y-auto p-1.5 ${align === 'right' ? 'right-0' : 'left-0'}`}
           >
             {options.map((o) => (
               <li key={o}>

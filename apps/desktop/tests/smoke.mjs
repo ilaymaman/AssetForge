@@ -38,7 +38,7 @@ try {
 
   check('no Node.js in the renderer', await ev("typeof require === 'undefined' && typeof process === 'undefined' && typeof module === 'undefined'"))
   const keys = await ev('JSON.stringify(Object.keys(window.assetforge || {}).sort())')
-  check('preload exposes only the narrow bridge', keys === JSON.stringify(['desktop', 'engineLog', 'engineUrl', 'openDataFolder', 'restartEngine', 'token', 'version'].sort()), keys)
+  check('preload exposes only the narrow bridge', keys === JSON.stringify(['desktop', 'engineLog', 'engineUrl', 'openDataFolder', 'openPythonDownload', 'recheckRuntime', 'restartEngine', 'runtime', 'setupRuntime', 'token', 'version'].sort()), keys)
   check('bridge object is frozen', await ev("Object.isFrozen(window.assetforge)"))
   const trav = await ev("fetch('app://assetforge/..%2F..%2Fpackage.json').then(r => r.status).catch(() => 'blocked')")
   check('app:// path traversal refused', trav === 403 || trav === 404 || trav === 'blocked', String(trav))
@@ -49,7 +49,20 @@ try {
   check('external navigation is blocked', String(await ev('location.href')).startsWith('app://assetforge'))
   for (let i = 0; i < 20; i++) { if (await ev("document.body.innerText.includes('Engine online')")) break; await sleep(500) }
   check('UI reaches the engine through the token', await ev("document.body.innerText.includes('Engine online')"))
-  check('library renders', await ev("/\\d+ generated assets?|No assets yet/.test(document.body.innerText)"))
+  // open the Library page explicitly (the app restores the last page) and allow for the code-split chunk
+  await ev("window.dispatchEvent(new KeyboardEvent('keydown', { key: '3', ctrlKey: true })); true")
+  let lib = false
+  for (let i = 0; i < 30 && !lib; i++) { lib = await ev("/\\d[\\d,]* tris|No assets yet|No assets match/.test(document.body.innerText)"); if (!lib) await sleep(300) }
+  check('library renders', lib)
+  // crash recovery: kill the engine process; the app's watchdog must bring it back
+  const pidLine = execSync('netstat -ano -p tcp').toString().split(/\r?\n/).find((l) => l.includes(`127.0.0.1:${ENGINE_PORT}`) && l.includes('LISTENING'))
+  const enginePid = pidLine?.trim().split(/\s+/).pop()
+  if (enginePid) execSync(`taskkill /pid ${enginePid} /F`, { stdio: 'ignore' })
+  await sleep(1000)
+  let back = 0
+  for (let i = 0; i < 40 && back !== 200; i++) { try { back = (await fetch(`http://127.0.0.1:${ENGINE_PORT}/health`)).status } catch {} await sleep(500) }
+  check('watchdog restarts a crashed engine', !!enginePid && back === 200, `pid ${enginePid}`)
+  check('runtime reports ready after restart', (await ev('window.assetforge.runtime().then(r => r.phase)')) === 'ready')
 } catch (e) {
   check('smoke test crashed', false, String(e))
 } finally {

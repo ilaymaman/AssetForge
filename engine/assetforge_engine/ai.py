@@ -225,6 +225,12 @@ class AIPlanner:
         self.timeout_s = timeout_s
         self.skills = skills  # None = built-in library
 
+    def _require(self, permission: str, action: str) -> None:
+        """Agents are data, and their permissions are enforced: a step runs only if the agent configured for it may do it."""
+        if self.agent and permission not in (self.agent.get("permissions") or []):
+            raise ProviderError(f"Agent '{self.agent.get('name', self.agent.get('id'))}' is not allowed to {action} "
+                                f"(missing permission '{permission}'). Enable it on the Agents page.")
+
     def _system(self, default: str) -> str:
         return (self.agent.get("instructions") or "").strip() or default
 
@@ -243,6 +249,7 @@ class AIPlanner:
 
     def plan(self, prompt: str, style: str, target: str, work: Path, cancel: threading.Event, log: Callable[[str, str], None],
              constraints: dict | None = None, art_direction: str | None = None, references: list[Path] | None = None) -> AssetSpec:
+        self._require("plan_models", "plan models")
         if style not in STYLE_PARAMS:
             raise ProviderError(f"Unknown style '{style}'.")
         problems = self.provider.problems()
@@ -291,6 +298,7 @@ class AIPlanner:
     def revise(self, spec: dict, change: str, work: Path, cancel: threading.Event, log: Callable[[str, str], None],
                mode: str = "modify", tag: str = "rev") -> tuple[AssetSpec, str, str]:
         """Edit an existing plan for a natural-language change (modify) or review issues (repair)."""
+        self._require("revise_models", "revise models")
         problems = self.provider.problems()
         if problems:
             raise ProviderError(" ".join(problems))
@@ -326,6 +334,7 @@ class AIPlanner:
 
     # ------------------------------------------------------------------ style analysis (spec §9.4)
     def analyze_style(self, images: list[Path], work: Path, cancel: threading.Event) -> dict:
+        self._require("analyze_styles", "analyze styles")
         if not self.provider.sees_images():
             raise ProviderError(f"{self.provider.name} cannot inspect images.")
         if not images:
@@ -337,6 +346,7 @@ class AIPlanner:
 
     # ------------------------------------------------------------------ knowledge manager (spec §18)
     def propose_guideline(self, asset: dict, feedback: str, existing: list[str], work: Path, cancel: threading.Event) -> dict:
+        self._require("write_knowledge", "propose knowledge")
         schema = {"type": "object", "additionalProperties": False,
                   "required": ["guideline", "rationale", "categories", "promote_to_global", "target_skill"],
                   "properties": {"guideline": {"type": "string"}, "rationale": {"type": "string"},
@@ -353,6 +363,7 @@ class AIPlanner:
     # ------------------------------------------------------------------ visual review
     def review(self, spec: dict, report: dict, images: list[Path], work: Path, cancel: threading.Event,
                log: Callable[[str, str], None], tag: str = "review", context: str | None = None) -> dict:
+        self._require("review_assets", "review assets")
         if not self.provider.sees_images():
             raise ProviderError(f"{self.provider.name} cannot inspect images.")
         s = report.get("summary", {})

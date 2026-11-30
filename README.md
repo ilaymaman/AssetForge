@@ -1,42 +1,82 @@
 # AssetForge AI
 
-Local-first 3D asset production studio. It targets Roblox first, with Unity, Unreal, Godot and Blender to follow.
+AssetForge AI is a local-first studio for producing game-ready 3D assets with AI. You describe an asset, and real Blender geometry is planned, built, textured, rendered, inspected, reviewed, repaired and exported. Roblox comes first; GLB, FBX and .blend exports also work for Unity, Unreal, Godot and Blender.
 
 ```
-apps/studio        React 19 + TS + Vite + Tailwind v4 + React Three Fiber — the Studio UI
-engine/            Python FastAPI engine (127.0.0.1:8765) — jobs, SQLite, Blender orchestration
-engine/blender_toolkit/afk   Blender toolkit (runs inside Blender): geometry, materials, UVs, validation, render, export
+apps/studio                 React 19 + TS + Vite + Tailwind v4 + React Three Fiber — the Studio UI
+apps/desktop                Electron shell: app:// + CSP, engine process, token, first-run setup, installer
+engine/                     Python FastAPI engine (127.0.0.1:8765) — jobs, SQLite, AI, styles, workflows, knowledge, Roblox
+engine/blender_toolkit/afk  Blender toolkit (runs inside Blender): ops, components, materials, bake, render, QA, export
+integrations/roblox-plugin  Roblox Studio companion plugin (Luau, Rojo)
+docs/acceptance             Acceptance evidence for spec §28 (REPORT.md, renders, UI screenshots)
 ```
 
-## Run
+## Install (users)
+
+Run `AssetForge-AI-Setup-<version>.exe`, start AssetForge AI, and click **Install runtime** on first launch. You need Python 3.11+ and Blender 4.2+. See [USER_GUIDE.md](USER_GUIDE.md).
+
+## Develop
+
+1. Set up the engine (first time only):
 
 ```powershell
-# 1. Engine (first time: create the venv)
 py -3.12 -m venv engine\.venv
-engine\.venv\Scripts\python -m pip install -r engine\requirements.txt
-engine\.venv\Scripts\python engine\run_engine.py
-
-# 2. Studio
-npm --prefix apps/studio install
-npm --prefix apps/studio run dev     # http://localhost:5173
 ```
 
-User data is stored in `%LOCALAPPDATA%\AssetForge`. To use a different folder, set `ASSETFORGE_DATA`. It holds the SQLite database, the job working folders and the assets (`assets/<id>/v1/`).
+```powershell
+engine\.venv\Scripts\python -m pip install -r engine\requirements-dev.txt
+```
 
-## What works (tested)
+2. Run the engine and the Studio in the browser:
 
-- **Planners:** Claude Code CLI (any prop, AI-designed plan with retrieved skills; needs `claude` signed in) or the offline rule-based planner (5 templates).
-- **Generation pipeline:** prompt → structured `AssetSpec` + validated model plan → background Blender build → UVs, materials and baked PBR textures (color/roughness/metal/normal) → five lit renders plus wireframe → deterministic validation → Workbench thumbnail → GLB/FBX/.blend export → GLB re-import check → saved asset.
-- **Supported asset types:** chest, crate, barrel, sword and potion, each in 5 styles (stylized, low poly, studded, realistic, simulator). The styles change the geometry (bevels, round-part resolution, flat/smooth shading, proportions, studs, curved or blocky lids) as well as the materials.
-- **Technical QA (measured):** degenerate faces, non-manifold edges, loose and duplicate vertices, normal consistency, UV presence/bounds/collapsed faces, material assignment, target triangle limit, style triangle budget, pivot, applied transforms, and a GLB round-trip. The score is (passed + 0.5 × warnings) ÷ total.
-- **Jobs:** persistent SQLite job queue (versioned migrations), live WebSocket stage and log events, cancellation and a timeout (both kill the Blender process), and crash recovery (interrupted jobs are marked failed and queued jobs are re-queued).
-- **Studio UI:** the Generate/Cancel button and the live workflow stepper use real stage events. The viewport loads the generated GLB, with wireframe and material inspection, and you can download GLB/FBX/.blend. The library shows thumbnails, favorites, search and sort. The dashboard and settings show live Blender and provider detection.
-- **Tests:** `engine\.venv\Scripts\python -m pytest engine\tests` runs 83 tests: op registry, all 29 ops built in Blender (196 variants), 25 template plans, planner, AI planner (fake provider), API, host and file-path security, end-to-end Blender generation, and cancel/timeout of real Blender processes.
+```powershell
+engine\.venv\Scripts\python engine\run_engine.py
+```
 
-## Not done yet (honest state)
+```powershell
+npm --prefix apps/studio install; npm --prefix apps/studio run dev
+```
 
-- **Concept stage:** skipped, because no image provider is configured.
-- **Settings tiles:** the Asset Settings tiles (Triangles/Materials/Size) are UI preferences only and are not sent to the engine yet.
-- **AI planner:** built and tested with a fake provider; the real Claude call has not run yet because the CLI login is expired.
-- **Not started:** versions/repair, reskins, batch jobs, the workflow editor, the other agents, the knowledge base, the Roblox plugin and the Electron shell.
-- **Local auth:** the engine binds to localhost and enforces a host allow-list and a CORS/WebSocket origin allow-list, but there is no per-request token yet. A token is planned for when Electron can pass it securely.
+The Studio opens at `http://localhost:5173`.
+
+3. Desktop app: build the Studio, then launch Electron:
+
+```powershell
+npm --prefix apps/desktop install; npm --prefix apps/desktop start
+```
+
+4. Installer (written to `apps/desktop/dist/`):
+
+```powershell
+npm --prefix apps/desktop run dist
+```
+
+User data lives in `%LOCALAPPDATA%\AssetForge`; set `ASSETFORGE_DATA` to change it.
+
+## What it does (all tested — see TESTING.md and docs/acceptance/REPORT.md)
+
+- **Generation:** prompt → validated model plan → Blender build → UVs → materials → Cycles-baked PBR maps → 5 renders plus a wireframe → technical QA (15 measured checks) → AI visual review → bounded repair → GLB/FBX/.blend export with a re-import check.
+- **Planners:** Claude Code, Codex, Antigravity, Gemini, OpenRouter and Ollama, plus an offline rule-based planner (5 categories × 10 styles). AI output is always validated data, never code.
+- **Styles:** 10 built-in styles that change geometry, not just colour; custom styles from your own references, with AI analysis; import and export.
+- **Assets:** versions, modify by words, restore, approve or reject with feedback, geometry-locked reskins (hash-verified), batch generation, collections and enforced constraints.
+- **Workflows:** a node editor with 23 node types, conditionals, controlled repair, human approval and 15 templates.
+- **Agents and skills:** configurable agents with enforced permissions, plus an editable, versioned skill library.
+- **Knowledge:** project and global knowledge with relevance retrieval, learning from feedback (you accept or reject each proposal), and Obsidian sync.
+- **Roblox:** a Studio plugin with scoped pairing, previews, R15 scale and grip checks, and comparison. Open Cloud uploads happen only with your approval.
+- **Desktop:**
+  - security: sandboxed renderer, CSP, per-launch token;
+  - setup and recovery: first-run setup, crash watchdog, job recovery and retry;
+  - support: diagnostics and an installer.
+
+## Known limitations
+
+- **Concept stage:** no image-generation provider yet, so the stage is reported as skipped.
+- **Roblox plugin:** not yet exercised inside Studio by automated tests; verify it by hand (ROADMAP.md).
+- **Sandboxing:** Blender and the AI CLIs are not OS-sandboxed. Only AssetForge's own code runs; see SECURITY.md.
+- **Installer:** unsigned.
+
+## Docs
+
+[ARCHITECTURE](ARCHITECTURE.md) · [USER_GUIDE](USER_GUIDE.md) · [TESTING](TESTING.md) · [SECURITY](SECURITY.md) · [PROVIDERS](PROVIDERS.md) ·
+[BLENDER_TOOLKIT](BLENDER_TOOLKIT.md) · [STYLE_SYSTEM](STYLE_SYSTEM.md) · [WORKFLOW_SYSTEM](WORKFLOW_SYSTEM.md) · [AGENTS](AGENTS.md) ·
+[SKILL_SYSTEM](SKILL_SYSTEM.md) · [ROADMAP](ROADMAP.md) · [DEVELOPMENT_LOG](DEVELOPMENT_LOG.md)

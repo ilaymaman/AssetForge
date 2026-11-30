@@ -199,6 +199,8 @@ def register(app: FastAPI, db: Database, bridge: RobloxBridge, publish) -> None:
                 "studs_per_meter": spm(), "plugins": bridge.plugins(), "pending": bridge.uploads(status="awaiting_approval"),
                 "plugin_available": pf.is_file(), "plugin_installed": installed.is_file(), "plugins_dir": str(roblox_plugins_dir())}
 
+    app.state.roblox_config = config
+
     @app.get("/roblox")
     def roblox_config():
         return config()

@@ -66,6 +66,8 @@ body {
 *::-webkit-scrollbar-thumb { background: var(--color-ink-600); border-radius: 8px; }
 
 /* Layered "not flat" panel surface */
+/* Component classes live in the components layer so Tailwind utilities (absolute, rounded-none, …) override them. */
+@layer components {
 .panel {
   position: relative;
   border-radius: 14px;
@@ -132,13 +134,15 @@ body {
   box-shadow: 0 0 24px -6px rgb(245 165 36 / 0.5);
 }
 
-.focus-ring:focus-visible { outline: 2px solid var(--color-forge-500); outline-offset: 2px; }
+.focus-ring:focus-visible,
+:where(button, a, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--color-forge-500); outline-offset: 2px; }
 
 .grid-floor {
   background-image:
     linear-gradient(rgb(255 255 255 / 0.04) 1px, transparent 1px),
     linear-gradient(90deg, rgb(255 255 255 / 0.04) 1px, transparent 1px);
   background-size: 28px 28px;
+}
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -155,3 +159,10 @@ body {
 .react-flow__edge.selected .react-flow__edge-path { stroke: #ffd27f !important; }
 .react-flow__handle { transition: transform .15s; }
 .react-flow__handle:hover { transform: scale(1.4); }
+
+/* Responsive safety net: grid tracks never grow to fit unbreakable content (paths, mono text); explicit
+   grid-cols-* utilities (utilities layer) still win over this base-layer default. */
+@layer base {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .grid > *, .panel { min-width: 0; }
+}

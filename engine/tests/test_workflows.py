@@ -196,3 +196,18 @@ def test_skill_edit_history_rollback_disable_and_packages(client):
     assert back["id"] == "lantern-modeling"
     assert client.delete("/skills/plan-fundamentals").status_code == 422
     assert client.put("/skills/Bad Id", json={"manifest": {}, "doc": "x"}).status_code in (404, 422)
+
+
+def test_agent_permissions_are_enforced(client):
+    """Agents are data, and their permissions are real: removing 'plan_models' stops the 3D Artist from planning."""
+    a = client.get("/agents").json()
+    artist = next(x for x in a if x["id"] == "3d_artist")
+    r = client.put("/agents/3d_artist", json={**artist, "permissions": [p for p in artist["permissions"] if p != "plan_models"]})
+    assert r.status_code == 200, r.text
+    Fake.script = [PLAN]
+    j = client.post("/jobs", json={"prompt": "a lamp", "style": "stylized", "provider": "claude-code", "quality": "Fast"}).json()
+    done = wait(client, j["id"])
+    assert done["status"] == "failed" and "plan_models" in done["error"] and not Fake.calls
+    client.post("/agents/3d_artist/reset")
+    j2 = client.post("/jobs", json={"prompt": "a lamp", "style": "stylized", "provider": "claude-code", "quality": "Fast"}).json()
+    assert wait(client, j2["id"])["status"] == "succeeded"

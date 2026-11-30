@@ -1,0 +1,248 @@
+{
+  "environment": {
+    "python": "3.12.5",
+    "blender": "5.3.0",
+    "ai_provider": "antigravity",
+    "minutes": 2.1
+  },
+  "results": [
+    {
+      "id": 1,
+      "name": "Stylized treasure chest",
+      "status": "PASS",
+      "seconds": 27.8,
+      "ran_at": "2026-11-30 02:01",
+      "detail": "6160 triangles, technical score 100, maps ['color', 'metalness', 'normal', 'roughness'], 6 renders, files ['blend', 'fbx', 'glb', 'thumbnail']; AI review: pass This is a readable stylized treasure chest with a domed plank lid, two gold straps running over the lid and down the body, a gold rim band, a hasp lock, hinges ",
+      "evidence": [
+        "evidence/t1_chest_three_quarter.png",
+        "evidence/t1_chest_wireframe.png"
+      ],
+      "trace": null
+    },
+    {
+      "id": 2,
+      "name": "Reference-driven harvesting tool",
+      "status": "PASS",
+      "seconds": 137.6,
+      "ran_at": "2026-11-30 02:03",
+      "detail": "pickaxe \u00b7 3984 tris \u00b7 versions 2 \u00b7 AI review vs reference: needs_repair (shape 5.0, silhouette 5.0, materials 5.0) \u2014 The basic parts are all there: shaft, socket block, collar, grip, pommel and a two-sided head. Two problems stand out. First, the downward-hooking left spike, the flat chisel on the right and the small head make the mode",
+      "evidence": [
+        "evidence/t2_reference.png",
+        "evidence/t2_pickaxe_three_quarter.png",
+        "evidence/t2_pickaxe_front.png"
+      ],
+      "trace": null
+    },
+    {
+      "id": 3,
+      "name": "Style consistency",
+      "status": "PASS",
+      "seconds": 202.9,
+      "ran_at": "2026-11-30 02:07",
+      "detail": "cartoon: 6284 tris, presets ['gold', 'iron', 'wood'], dims [1.9642, 1.334, 1.2522] | lowpoly: 1128 tris, presets ['gold', 'iron', 'wood'], dims [1.432, 0.9833, 0.8858] | studded: 3840 tris, presets ['iron', 'plastic'], dims [1.5056, 1.0461, 0.89] | realistic: 9752 tris, presets ['gold', 'iron', 'wood'], dims [1.3742, 0.9586, 0.8789] \u2014 4 distinct geometry hashes",
+      "evidence": [
+        "evidence/t3_cartoon.png",
+        "evidence/t3_lowpoly.png",
+        "evidence/t3_studded.png",
+        "evidence/t3_realistic.png"
+      ],
+      "trace": null
+    },
+    {
+      "id": 4,
+      "name": "Custom style",
+      "status": "PASS",
+      "seconds": 34.7,
+      "ran_at": "2026-11-30 02:07",
+      "detail": "custom style custom_9e586f06 from 3 uploaded refs; AI analysis (claude-code): shape 'Simple, readable primitives: cylinders, boxes and half-cylinder lids, built from clearly s', palette ['#e07a52', '#c8613e', '#f0a07a', '#8a3e26', '#a08a2a', '#d4b040', '#3a2a22', '#e0405a']; 3 assets share colours ['#753015', '#c34e16', '#e07a52']",
+      "evidence": [
+        "evidence/t4_custom_0.png",
+        "evidence/t4_custom_1.png",
+        "evidence/t4_custom_2.png"
+      ],
+      "trace": null
+    },
+    {
+      "id": 5,
+      "name": "Interactive viewport",
+      "status": "PASS",
+      "seconds": 0.0,
+      "ran_at": "2026-11-30 02:09",
+      "detail": "12/12 UI checks passed: engine online in the UI; viewport loads a generated GLB with live geometry stats (276/552); canvas present (WebGL); orbit and zoom input accepted; wireframe mode; camera presets menu; top camera preset; material inspection panel (3 mentions); report tab (technical inspection); versions tab; textures tab; no horizontal overflow at 390 px",
+      "evidence": [
+        "screens/page_dashboard.png",
+        "screens/page_library.png",
+        "screens/page_workflows.png",
+        "screens/page_agents.png",
+        "screens/page_styles.png",
+        "screens/page_knowledge.png",
+        "screens/page_settings.png",
+        "screens/viewport_3d.png",
+        "screens/viewport_orbit_zoom.png",
+        "screens/viewport_wireframe.png",
+        "screens/viewport_top.png",
+        "screens/viewport_report.png",
+        "screens/viewport_versions.png",
+        "screens/viewport_textures.png",
+        "screens/responsive_phone_dashboard.png"
+      ],
+      "trace": null
+    },
+    {
+      "id": 6,
+      "name": "Technical validation",
+      "status": "PASS",
+      "seconds": 2.7,
+      "ran_at": "2026-11-30 02:07",
+      "detail": "deliberate defects injected in Blender and detected by QA (non_manifold, flipped, duplicate, uv): 1 passed in 2.28s",
+      "evidence": [],
+      "trace": null
+    },
+    {
+      "id": 7,
+      "name": "Automated repair",
+      "status": "PASS",
+      "seconds": 28.7,
+      "ran_at": "2026-11-30 02:08",
+      "detail": "v2 (modify): [geometry] I made the lock plate 40% larger: 0.336 \u00d7 0.4032 m, 0.035 m thick, with a 0.0067 bevel. I moved it so it still sits flush against the front rim band, and its top edge stays about 0.614 m high so the hasp still reaches onto the lid. All other parts are unchanged.; original v1 kept (hash 653ad3371a \u2192 3a0cbbdc6e)",
+      "evidence": [],
+      "trace": null
+    },
+    {
+      "id": 8,
+      "name": "Geometry-locked reskin",
+      "status": "PASS",
+      "seconds": 14.1,
+      "ran_at": "2026-11-30 11:33",
+      "detail": "Iron: geometry 653ad3371a uv cba552d71a \u2014 geometry identical (653ad3371ae387e3), UVs identical (cba552d71a3d6667) | Gold: geometry 653ad3371a uv cba552d71a \u2014 geometry identical (653ad3371ae387e3), UVs identical (cba552d71a3d6667) | Diamond: geometry 653ad3371a uv cba552d71a \u2014 geometry identical (653ad3371ae387e3), UVs identical (cba552d71a3d6667)",
+      "evidence": [
+        "evidence/t8_iron.png",
+        "evidence/t8_gold.png",
+        "evidence/t8_diamond.png"
+      ],
+      "trace": null
+    },
+    {
+      "id": 9,
+      "name": "Equipment progression",
+      "status": "PASS",
+      "seconds": 61.7,
+      "ran_at": "2026-11-30 02:09",
+      "detail": "4 tiers ['Legendary', 'Gold', 'Iron', 'Wooden'] share one geometry hash, same style/triangle budget (6284 tris each)",
+      "evidence": [
+        "evidence/t9_legendary.png",
+        "evidence/t9_gold.png",
+        "evidence/t9_iron.png",
+        "evidence/t9_wooden.png",
+        "evidence/t9_base.png"
+      ],
+      "trace": null
+    },
+    {
+      "id": 10,
+      "name": "Blender export",
+      "status": "PASS",
+      "seconds": 1.9,
+      "ran_at": "2026-11-30 02:09",
+      "detail": "reopened in Blender 5.3.0: .blend 6160 tris / 4 materials, GLB 6160 tris, FBX 6160 tris (report: 6160)",
+      "evidence": [],
+      "trace": null
+    },
+    {
+      "id": 11,
+      "name": "Roblox compatibility",
+      "status": "PARTIAL",
+      "seconds": 0.2,
+      "ran_at": "2026-11-30 02:09",
+      "detail": "Roblox-ready payload: 6160 tris, [5.7229, 3.5271, 4.0033] studs (1 stud = 0.28 m), front \u2212Z, 4 MeshParts; FBX/GLB exports present; plugin {'selene': 'ok', 'rojo build': 'ok'}. Pending: import inside Roblox Studio by the user (Studio access was not granted to the agent).",
+      "evidence": [],
+      "trace": null
+    },
+    {
+      "id": 12,
+      "name": "Project persistence",
+      "status": "PASS",
+      "seconds": 0.2,
+      "ran_at": "2026-11-30 02:09",
+      "detail": "closed and reopened the engine on the same data folder: {'assets': 19, 'jobs': 17, 'styles': 11, 'workflows': 2, 'knowledge': 2} and settings preserved",
+      "evidence": [],
+      "trace": null
+    },
+    {
+      "id": 13,
+      "name": "Workflow execution",
+      "status": "PASS",
+      "seconds": 113.6,
+      "ran_at": "2026-11-30 11:35",
+      "detail": "custom graph (7 nodes, conditional on triangles \u2264 4000, controlled AI repair) succeeded via the repair branch; versions ['workflow', 'modify'], final 1876 tris; exports ['.fbx', '.glb', '.png', '.png', '.png', '.png']",
+      "evidence": [],
+      "trace": null
+    },
+    {
+      "id": 14,
+      "name": "Provider failure",
+      "status": "PASS",
+      "seconds": 5.1,
+      "ran_at": "2026-11-30 02:09",
+      "detail": "unreachable provider reported: \u201cOllama is not running at http://127.0.0.1:9. Install Ollama from ollama.com and pull a model (e.g. `ollama pull qwen3`). Larger models plan far better.\u201d; the next job succeeded (Wooden crate) \u2014 engine kept running",
+      "evidence": [],
+      "trace": null
+    },
+    {
+      "id": 15,
+      "name": "Job cancellation",
+      "status": "PASS",
+      "seconds": 7.3,
+      "ran_at": "2026-11-30 02:09",
+      "detail": "canceled during stage 'model' with 1 Blender process(es) running \u2192 0 left; 19 existing assets untouched; job status 'canceled'",
+      "evidence": [],
+      "trace": null
+    },
+    {
+      "id": 16,
+      "name": "Knowledge retrieval",
+      "status": "PASS",
+      "seconds": 14.2,
+      "ran_at": "2026-11-30 02:09",
+      "detail": "Swamp generation receives ['Swamp look']; Desert receives ['Desert look']; prompt-level isolation test: 4 passed in 13.78s",
+      "evidence": [],
+      "trace": null
+    },
+    {
+      "id": 17,
+      "name": "Security validation",
+      "status": "PASS",
+      "seconds": 2.2,
+      "ran_at": "2026-11-30 02:09",
+      "detail": "AI output is data, never code \u2014 rejected: unknown op: parts[0].op: unknown op 'exec'; file path param: parts[0].params: unknown ['filepath'] for op 'cylinder'; out-of-range: parts[0].params.radius: 1000000000.0 outside [0.002, 10.0]; unknown preset: materials[0].preset: '../../secrets' not in ['wood', 'painted_wood', '. Toolkit has no network/process/eval imports; Blender runs --background --factory-startup in a separate process. API: foreign Host, missing token and file-path tricks refused (4 passed, 9 deselected in 0.81s).",
+      "evidence": [],
+      "trace": null
+    },
+    {
+      "id": 18,
+      "name": "Interface verification",
+      "status": "PASS",
+      "seconds": 0.0,
+      "ran_at": "2026-11-30 02:09",
+      "detail": "12/12 UI checks passed: engine online in the UI; viewport loads a generated GLB with live geometry stats (276/552); canvas present (WebGL); orbit and zoom input accepted; wireframe mode; camera presets menu; top camera preset; material inspection panel (3 mentions); report tab (technical inspection); versions tab; textures tab; no horizontal overflow at 390 px",
+      "evidence": [
+        "screens/page_dashboard.png",
+        "screens/page_library.png",
+        "screens/page_workflows.png",
+        "screens/page_agents.png",
+        "screens/page_styles.png",
+        "screens/page_knowledge.png",
+        "screens/page_settings.png",
+        "screens/viewport_3d.png",
+        "screens/viewport_orbit_zoom.png",
+        "screens/viewport_wireframe.png",
+        "screens/viewport_top.png",
+        "screens/viewport_report.png",
+        "screens/viewport_versions.png",
+        "screens/viewport_textures.png",
+        "screens/responsive_phone_dashboard.png"
+      ],
+      "trace": null
+    }
+  ]
+}

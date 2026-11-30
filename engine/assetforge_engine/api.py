@@ -1008,6 +1008,20 @@ def create_app(data: Path | None = None) -> FastAPI:
             raise HTTPException(404, "Job not found")
         return {**job, "logs": jobs.logs(job_id)}
 
+    @app.post("/jobs/{job_id}/retry", status_code=201)
+    def retry_job(job_id: str):
+        job = jobs.retry(job_id)
+        if not job:
+            raise HTTPException(409, "Only failed or canceled jobs can be retried")
+        return job
+
+    @app.get("/diagnostics")
+    def run_diagnostics():
+        from . import diagnostics
+        return diagnostics.run(db, root, lambda: blender.detect(db.get_setting("blender_path")),
+                               lambda: [prov_mod.describe(load_provider(pid), secrets_store.has_secret(db, pid)) for pid in prov_mod.PROVIDER_CLASSES],
+                               lambda: app.state.roblox_config())
+
     @app.post("/jobs/{job_id}/cancel")
     def cancel_job(job_id: str):
         job = jobs.cancel(job_id)

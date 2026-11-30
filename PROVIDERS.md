@@ -6,7 +6,7 @@ Plans are always validated against the toolkit registry, with validator-feedback
 
 | Provider | Kind | How it's called | Structured output | Status on the dev PC |
 |---|---|---|---|---|
-| **Claude Code CLI** (`claude`) | Subscription CLI | `claude -p --output-format json --tools "" --no-session-persistence --json-schema … --system-prompt …`, prompt on stdin | Native (`--json-schema`) | Installed. A real call reached the service, but the sign-in had expired. |
+| **Claude Code CLI** (`claude`) | Subscription CLI | `claude -p --output-format json --tools "" --no-session-persistence --json-schema … --system-prompt …`, prompt on stdin | Native (`--json-schema`) | ✅ Installed and signed in (2.1.x). Used for the real acceptance run (`docs/acceptance/REPORT.md`). |
 | **Antigravity CLI** (`agy`), Google's successor to Gemini CLI since June 2026 | Subscription CLI | Request written to `ASSET_REQUEST.md` in the job folder (agy ignores stdin, and Windows limits command-line length); `agy --output-format json --json-schema <file> --sandbox --disable-slash-commands --print-timeout Ns -p="Read the file…"` | Native (`structured_output`) | ✅ **Real end-to-end verified.** A lantern plan (25 parts) passed validation on the first attempt and built at 15/15 checks. |
 | **OpenAI Codex CLI** (`codex`) | Subscription CLI | `codex exec --sandbox read-only --skip-git-repo-check --output-schema <file> -o <file> [--model m] -`, prompt on stdin | Native (`--output-schema`, strict schema) | Not installed. Command line asserted in tests against the docs. |
 | **Gemini CLI (legacy)** (`gemini`) | Subscription CLI | Request file + `gemini --output-format json [-m m] -p "Read ASSET_REQUEST.md…"`, then parses `response` | None, so the schema is embedded in the prompt | Not installed. Tests use mocks. |
@@ -27,5 +27,5 @@ Plans are always validated against the toolkit registry, with validator-feedback
 - **Detection:** results (CLI version, Ollama reachability) are cached for 5 minutes and 15 seconds respectively, and warmed in the background when the engine starts. Endpoints answer in under 0.1 s.
 
 ## Not built yet
-- Image-generation providers for the Concept stage (Milestone 4).
-- Choosing a different provider for each production stage. Today one provider plans the whole asset.
+- Image-generation providers for the Concept stage. The stage reports "skipped" and never shows a fake concept image.
+- A per-stage provider choice in the Studio. Agents can already override provider and model per role (Agents page), and workflows choose one per node.

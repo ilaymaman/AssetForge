@@ -1,0 +1,83 @@
+{
+  "status": "PASS",
+  "detail": "12/12 UI checks passed: engine online in the UI; viewport loads a generated GLB with live geometry stats (7,982/8,121); canvas present (WebGL); orbit and zoom input accepted; wireframe mode; camera presets menu; top camera preset; material inspection panel (3 mentions); report tab (technical inspection); versions tab; textures tab; no horizontal overflow at 390 px",
+  "evidence": [
+    "screens/page_dashboard.png",
+    "screens/page_library.png",
+    "screens/page_workflows.png",
+    "screens/page_agents.png",
+    "screens/page_styles.png",
+    "screens/page_knowledge.png",
+    "screens/page_settings.png",
+    "screens/viewport_3d.png",
+    "screens/viewport_orbit_zoom.png",
+    "screens/viewport_wireframe.png",
+    "screens/viewport_top.png",
+    "screens/viewport_report.png",
+    "screens/viewport_versions.png",
+    "screens/viewport_textures.png",
+    "screens/responsive_phone_dashboard.png"
+  ],
+  "checks": [
+    {
+      "name": "engine online in the UI",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "viewport loads a generated GLB with live geometry stats",
+      "ok": true,
+      "detail": "7,982/8,121"
+    },
+    {
+      "name": "canvas present (WebGL)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "orbit and zoom input accepted",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "wireframe mode",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "camera presets menu",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "top camera preset",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "material inspection panel",
+      "ok": true,
+      "detail": "3 mentions"
+    },
+    {
+      "name": "report tab (technical inspection)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "versions tab",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "textures tab",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no horizontal overflow at 390 px",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

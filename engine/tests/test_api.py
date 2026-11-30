@@ -125,3 +125,31 @@ def test_token_auth_when_configured(tmp_path, monkeypatch):
                 ws.receive_json()
         with c.websocket_connect("/ws?t=s3cret-token") as ws:
             assert ws.receive_json()["type"] == "hello"
+
+
+def test_diagnostics_and_job_retry(tmp_path):
+    """Milestone 10: installation diagnostics probe the real system; failed jobs can be retried without losing history."""
+    from fastapi.testclient import TestClient
+    from assetforge_engine.api import create_app
+    with TestClient(create_app(tmp_path)) as c:
+        d = c.get("/diagnostics").json()
+        ids = {x["id"]: x for x in d["checks"]}
+        for k in ("python", "packages", "data_dir", "database", "recovery", "blender", "toolkit", "providers", "roblox", "network"):
+            assert k in ids, k
+        assert ids["python"]["status"] == "pass" and ids["packages"]["status"] == "pass" and ids["database"]["status"] == "pass"
+        assert ids["data_dir"]["status"] in ("pass", "warn"), ids["data_dir"]  # writable (warn only for low disk space)
+        assert not list(tmp_path.glob(".write-test-*"))
+        assert ids["network"]["detail"].startswith("Listening on 127.0.0.1")
+        assert "validated ops" in ids["toolkit"]["detail"]
+        # simulate a crash: a job left 'running' by a previous engine process
+        db = c.app.state.db
+        db.execute("INSERT INTO jobs(id, project, prompt, style, export_target, status, stage, stages, spec, provider, meta, kind, created_at, updated_at) "
+                   "VALUES ('crashed1','P','a crate','lowpoly','Roblox','running','model','{}',NULL,'rule-based','{}','generate',1,1)")
+    with TestClient(create_app(tmp_path)) as c:  # restart = recovery
+        j = c.get("/jobs/crashed1").json()
+        assert j["status"] == "failed" and j["error"].startswith("Interrupted")
+        assert any(x["id"] == "recovery" and x["status"] == "warn" for x in c.get("/diagnostics").json()["checks"])
+        assert c.post("/jobs/nope/retry").status_code == 409
+        r = c.post("/jobs/crashed1/retry")
+        assert r.status_code == 201 and r.json()["id"] != "crashed1"
+        assert c.get("/jobs/crashed1").json()["status"] == "failed"  # original kept in history

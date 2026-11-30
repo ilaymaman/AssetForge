@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import {
   Home, Sparkles, Layers, Workflow, Bot, Brush, Settings, BookMarked, FileBox, Box, Gamepad2, Menu, X, Plus,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useApp, PROVIDERS, PROVIDER_LABEL, STYLES, EXPORT_TARGETS, type PageId, type StyleId } from '../lib/store'
 import { api, useEngine, useEngineStatus } from '../lib/engine'
 import { Dropdown, Tooltip, ease } from './ui'
@@ -63,7 +63,8 @@ function StyleIcon({ id }: { id: StyleId }) {
   return <span className="text-ink-200">{STYLES.find((s) => s.id === id)?.label ?? customStyles.find((s) => s.id === id)?.name ?? 'Custom'}</span>
 }
 
-export function TopBar({ onMenu }: { onMenu: () => void }) {
+/** Provider / style / export-target pickers. Compact (icon-only below xl) in the top bar; stacked with labels in the mobile drawer. */
+function GenerationSelectors({ compact = false, stacked = false }: { compact?: boolean; stacked?: boolean }) {
   const app = useApp()
   const { providers, status } = useEngine()
   const [, force] = useState(0)
@@ -76,6 +77,18 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
     const ready = v === 'rule-based' || info?.ready
     return <span className="flex items-center gap-2"><span className={`size-1.5 shrink-0 rounded-full ${ready ? 'bg-emerald-400' : 'bg-ink-500'}`} />{PROVIDER_LABEL[v]}</span>
   }
+  const field = (label: string, node: ReactNode) => stacked ? <div className="space-y-1"><p className="text-[11px] uppercase tracking-wide text-ink-500">{label}</p>{node}</div> : node
+  return (
+    <>
+      {field('Provider', <Dropdown label="Provider" icon={<Box />} value={app.provider} options={PROVIDERS} onChange={app.setProvider} renderOption={providerLabel} align={stacked ? 'left' : 'right'} compact={compact} up={stacked} className={stacked ? 'w-full' : 'xl:w-[236px] 2xl:w-[300px]'} />)}
+      {field('Style', <Dropdown label="Style" icon={<Sparkles />} value={app.style} options={[...STYLES.map((s) => s.id), ...customStyles.map((s) => s.id)]} onChange={app.setStyle} renderOption={(v) => <StyleIcon id={v} />} align={stacked ? 'left' : 'right'} compact={compact} up={stacked} className={stacked ? 'w-full' : 'xl:w-[170px] 2xl:w-[218px]'} />)}
+      {field('Export target', <Dropdown label="Export Target" icon={<Gamepad2 />} value={app.exportTarget} options={EXPORT_TARGETS} onChange={app.setExportTarget} align={stacked ? 'left' : 'right'} compact={compact} up={stacked} className={stacked ? 'w-full' : 'xl:w-[160px] 2xl:w-[270px]'} />)}
+    </>
+  )
+}
+
+export function TopBar({ onMenu }: { onMenu: () => void }) {
+  const app = useApp()
   const [naming, setNaming] = useState(false)
   const [draft, setDraft] = useState('')
   return (
@@ -109,7 +122,7 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
       ) : (
         <div className="flex items-center gap-1.5">
           <Dropdown
-            className="w-[min(285px,40vw)]"
+            className="w-[min(240px,40vw)] 2xl:w-[285px]"
             value={app.project}
             options={app.projects}
             onChange={app.setProject}
@@ -124,19 +137,8 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
       )}
 
       <div className="ml-auto flex items-center gap-2 sm:gap-2.5">
-        <div className="hidden items-center gap-2.5 lg:flex">
-          <Dropdown label="Provider" icon={<Box />} value={app.provider} options={PROVIDERS} onChange={app.setProvider} renderOption={providerLabel} align="right" className="w-[160px] 2xl:w-[245px]" />
-          <Dropdown
-            label="Style"
-            icon={<Sparkles />}
-            value={app.style}
-            options={[...STYLES.map((s) => s.id), ...customStyles.map((s) => s.id)]}
-            onChange={app.setStyle}
-            renderOption={(v) => <StyleIcon id={v} />}
-            align="right"
-            className="w-[140px] 2xl:w-[218px]"
-          />
-          <Dropdown label="Export Target" icon={<Gamepad2 />} value={app.exportTarget} options={EXPORT_TARGETS} onChange={app.setExportTarget} align="right" className="w-[140px] 2xl:w-[270px]" />
+        <div className="hidden items-center gap-2 md:flex xl:gap-2.5">
+          <GenerationSelectors compact />
         </div>
         <EngineBadge />
         <motion.div whileHover={{ scale: 1.05 }} className="grid size-10 place-items-center rounded-full bg-gradient-to-br from-forge-400 to-forge-700 p-[2px]">
@@ -207,13 +209,16 @@ export function MobileNav({ open, onClose }: { open: boolean; onClose: () => voi
             animate={{ x: 0 }}
             exit={{ x: '-100%' }}
             transition={{ duration: 0.35, ease }}
-            className="fixed inset-y-0 left-0 z-50 flex w-[260px] flex-col gap-6 border-r border-white/10 bg-ink-900 p-4 md:hidden"
+            className="fixed inset-y-0 left-0 z-50 flex w-[280px] flex-col gap-6 overflow-y-auto border-r border-white/10 bg-ink-900 p-4 md:hidden"
           >
             <div className="flex items-center justify-between">
               <Logo />
               <button aria-label="Close navigation" onClick={onClose} className="chip grid size-9 place-items-center"><X size={16} /></button>
             </div>
             <NavList onPick={onClose} />
+            <div className="mt-auto space-y-3 border-t border-white/[0.06] pt-4">
+              <GenerationSelectors stacked />
+            </div>
           </motion.aside>
         </>
       )}

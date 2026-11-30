@@ -1,4 +1,4 @@
-/* Narrow preload bridge: exposes only engine connection info and three validated actions. No Node APIs reach the page. */
+/* Narrow preload bridge: exposes only engine connection info and a few validated actions. No Node APIs reach the page. */
 'use strict'
 
 const { contextBridge, ipcRenderer } = require('electron')
@@ -16,4 +16,8 @@ contextBridge.exposeInMainWorld('assetforge', Object.freeze({
   engineLog: () => ipcRenderer.invoke('af:engine-log'),
   openDataFolder: () => ipcRenderer.invoke('af:open-data-folder'),
   restartEngine: () => ipcRenderer.invoke('af:restart-engine'),
+  runtime: () => ipcRenderer.invoke('af:runtime'),
+  setupRuntime: () => ipcRenderer.invoke('af:runtime-setup'),
+  recheckRuntime: () => ipcRenderer.invoke('af:runtime-recheck'),
+  openPythonDownload: () => ipcRenderer.invoke('af:open-python-download'),
 }))

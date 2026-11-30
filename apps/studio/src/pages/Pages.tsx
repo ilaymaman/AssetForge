@@ -6,9 +6,10 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Panel, PanelHeader, Dropdown, toast } from '../components/ui'
 import { api, desktop, useEngine, useSystemInfo, ENGINE_URL, EngineError } from '../lib/engine'
 import { STYLES, useApp, PROVIDERS, PROVIDER_LABEL } from '../lib/store'
-import { AssetCard } from '../studio/StudioPage'
+import { AssetCard } from '../studio/AssetCard'
 import { ProvidersPanel } from './ProvidersPanel'
 import { RobloxPanel } from '../components/Roblox'
+import { DiagnosticsPanel } from '../components/Diagnostics'
 import { BatchDialog } from './BatchDialog'
 
 function PageHead({ title, subtitle, action }: { title: string; subtitle: string; action?: ReactNode }) {
@@ -42,7 +43,7 @@ const ago = (ts: number) => {
 }
 
 export function DashboardPage() {
-  const { setPage, project } = useApp()
+  const { setPage, project, provider } = useApp()
   const { status, assets, jobs, selectAsset } = useEngine()
   const { info } = useSystemInfo()
   const engineTone = status === 'online' ? 'ok' : status === 'offline' ? 'bad' : 'idle'
@@ -78,7 +79,7 @@ export function DashboardPage() {
             <StatusRow label="AssetForge Engine" value={online && info ? `v${info.engine.version} · schema ${info.engine.schema}` : status} tone={engineTone} />
             <StatusRow label="Blender" value={!online ? 'Unknown (engine offline)' : info?.blender.selected ? `Blender ${info.blender.selected.version}` : 'Not found'} tone={!online ? 'idle' : info?.blender.selected ? 'ok' : 'bad'} />
             <StatusRow label="AI providers" value={!online ? 'Unknown' : providersReady.length ? providersReady.map((p) => p.name).join(', ') + ' (installed)' : 'None installed'} tone={!online ? 'idle' : providersReady.length ? 'ok' : 'idle'} />
-            <StatusRow label="Planner" value="Rule-based (AI planning not wired yet)" tone="idle" />
+            <StatusRow label="Planner" value={!online ? 'Unknown' : providersReady.some((p) => p.id === provider) ? `AI · ${PROVIDER_LABEL[provider]} (rule-based fallback)` : 'Rule-based templates (no AI provider selected)'} tone={!online ? 'idle' : providersReady.some((p) => p.id === provider) ? 'ok' : 'idle'} />
             <StatusRow label="Free disk" value={info ? `${info.disk_free_gb} GB` : '—'} tone="idle" />
           </div>
         </Panel>
@@ -246,6 +247,7 @@ export function SettingsPage() {
 
         <ProvidersPanel />
         <RobloxPanel />
+        <DiagnosticsPanel />
 
         <Panel delay={0.1} className="p-4">
           <PanelHeader icon={<Settings2 />} title="Generation Defaults" />

@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { Workflow, SlidersHorizontal, Triangle, Layers, Move3d, Gamepad2, Sparkles, ShieldCheck, Check, Minus, X, Loader2, AlertTriangle } from 'lucide-react'
-import { Dropdown, Panel, PanelHeader } from '../components/ui'
+import { Dropdown, Panel, PanelHeader, toast } from '../components/ui'
 import { useEngine, type StageState } from '../lib/engine'
 import { EXPORT_TARGETS, FEATURED_STYLES, STYLES, useApp } from '../lib/store'
 import { StyleThumb } from './StyleThumbs'
@@ -39,6 +39,7 @@ function StageDot({ state }: { state: StageState | 'idle' }) {
 export function WorkflowPanel() {
   const { activeJob: job, logs } = useEngine()
   const last = job ? [...logs].reverse().find((l) => l.job_id === job.id) : undefined
+  const engine = useEngine()
   const ended = job && (job.status === 'failed' || job.status === 'canceled')
   const line = ended ? job.error : last?.message
   return (
@@ -79,6 +80,10 @@ export function WorkflowPanel() {
           </motion.p>
         )}
       </AnimatePresence>
+      {ended && job && (
+        <button onClick={() => engine.retry(job.id).catch((e) => toast({ title: 'Could not retry', body: String(e?.message ?? e), tone: 'warn' }))}
+          className="chip mt-2 h-8 w-full text-[12.5px] text-forge-200">Retry this job</button>
+      )}
     </Panel>
   )
 }

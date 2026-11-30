@@ -57,6 +57,11 @@ class JobManager:
             for ev in self._cancel.values():
                 ev.set()
             self._cv.notify_all()
+        # graceful shutdown: let running jobs observe the cancel (kills Blender) before the database closes
+        deadline = time.time() + 15
+        for t in self._threads:
+            if t is not threading.current_thread():
+                t.join(max(0.0, deadline - time.time()))
 
     # ------------------------------------------------------------------ public api
     def submit(self, spec: AssetSpec | None, project: str, *, provider: str = "rule-based", prompt: str = "", style: str = "", export_target: str = "Roblox",
@@ -88,6 +93,34 @@ class JobManager:
             self._queue.append(job_id)
             self._cv.notify()
         job = self.get(job_id)
+        self._emit(job)
+        return job
+
+    def retry(self, job_id: str) -> dict | None:
+        """Re-queue a failed/canceled job as a new job with the same inputs (the original stays in history)."""
+        old = self.get(job_id)
+        if not old or old["status"] not in ("failed", "canceled"):
+            return None
+        row = self.db.one("SELECT * FROM jobs WHERE id=?", (job_id,))
+        new_id = uuid.uuid4().hex[:12]
+        now = time.time()
+        meta = json.loads(row.get("meta") or "{}")
+        meta["retry_of"] = job_id
+        stages = {s: "pending" for s in STAGES}
+        stages["plan"] = "done" if row["spec"] else "pending"
+        stages["concept"] = "skipped"
+        if not (meta.get("quality") or {}).get("review"):
+            stages["review"] = "skipped"
+        self.db.execute(
+            "INSERT INTO jobs(id, project, prompt, style, export_target, status, stage, stages, spec, provider, meta, kind, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, 'queued', 'plan', ?, ?, ?, ?, ?, ?, ?)",
+            (new_id, row["project"], row["prompt"], row["style"], row["export_target"], json.dumps(stages), row["spec"], row["provider"],
+             json.dumps(meta), row.get("kind") or "generate", now, now))
+        self.log(new_id, "info", f"Retry of job {job_id} (previous error: {old.get('error') or old['status']}).")
+        with self._cv:
+            self._queue.append(new_id)
+            self._cv.notify()
+        job = self.get(new_id)
         self._emit(job)
         return job
 
@@ -149,9 +182,11 @@ class JobManager:
             except _Stop:
                 pass
             except Exception as exc:  # noqa: BLE001 — never leave a job stuck in 'running'
+                if self._stop:
+                    return  # shutting down: startup recovery marks the job interrupted
                 import traceback
-                self.log(job_id, "error", "Internal error: " + traceback.format_exc()[-1500:])
                 try:
+                    self.log(job_id, "error", "Internal error: " + traceback.format_exc()[-1500:])
                     self._update(job_id, status="failed", error=f"Internal error: {type(exc).__name__}: {exc}")
                 except Exception:  # noqa: BLE001
                     pass
