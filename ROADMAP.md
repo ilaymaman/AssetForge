@@ -64,3 +64,7 @@ Status key: ✅ done and tested · 🟡 partial · ⬜ not started. DEVELOPMENT_
 1. Exercise an Open Cloud upload with a real API key, then insert the uploaded asset in Studio.
 2. An image-generation provider for the Concept stage.
 3. Toolkit: booleans.
+
+## Auto-update (done 2026-11-30)
+- `electron-updater` checks GitHub Releases (`ilaymaman/AssetForge`) 10 s after launch and every 6 h, downloads in the background and installs on quit, or now via Settings → Updates → **Restart and update**. Verified in the packaged app against the real GitHub API.
+- Publish a release: bump `version` in `apps/desktop/package.json`, set `GH_TOKEN` (a GitHub token with `repo` scope) in your own shell, run `npm --prefix apps/desktop run release`.

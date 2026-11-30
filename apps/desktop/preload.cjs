@@ -20,4 +20,7 @@ contextBridge.exposeInMainWorld('assetforge', Object.freeze({
   setupRuntime: () => ipcRenderer.invoke('af:runtime-setup'),
   recheckRuntime: () => ipcRenderer.invoke('af:runtime-recheck'),
   openPythonDownload: () => ipcRenderer.invoke('af:open-python-download'),
+  updateStatus: () => ipcRenderer.invoke('af:update-status'),
+  checkForUpdates: () => ipcRenderer.invoke('af:update-check'),
+  installUpdate: () => ipcRenderer.invoke('af:update-install'),
 }))

@@ -10,6 +10,7 @@ import { AssetCard } from '../studio/AssetCard'
 import { ProvidersPanel } from './ProvidersPanel'
 import { RobloxPanel } from '../components/Roblox'
 import { DiagnosticsPanel } from '../components/Diagnostics'
+import { UpdatesPanel } from '../components/Updates'
 import { BatchDialog } from './BatchDialog'
 
 function PageHead({ title, subtitle, action }: { title: string; subtitle: string; action?: ReactNode }) {
@@ -252,6 +253,7 @@ export function SettingsPage() {
         <ProvidersPanel />
         <RobloxPanel />
         <DiagnosticsPanel />
+        <UpdatesPanel />
 
         <Panel delay={0.1} className="p-4">
           <PanelHeader icon={<Settings2 />} title="Generation Defaults" />

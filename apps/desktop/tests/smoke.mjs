@@ -40,7 +40,7 @@ try {
 
   check('no Node.js in the renderer', await ev("typeof require === 'undefined' && typeof process === 'undefined' && typeof module === 'undefined'"))
   const keys = await ev('JSON.stringify(Object.keys(window.assetforge || {}).sort())')
-  check('preload exposes only the narrow bridge', keys === JSON.stringify(['desktop', 'engineLog', 'engineUrl', 'openDataFolder', 'openPythonDownload', 'recheckRuntime', 'restartEngine', 'runtime', 'setupRuntime', 'token', 'version'].sort()), keys)
+  check('preload exposes only the narrow bridge', keys === JSON.stringify(['desktop', 'engineLog', 'engineUrl', 'openDataFolder', 'checkForUpdates', 'installUpdate', 'openPythonDownload', 'recheckRuntime', 'restartEngine', 'runtime', 'setupRuntime', 'token', 'updateStatus', 'version'].sort()), keys)
   check('bridge object is frozen', await ev("Object.isFrozen(window.assetforge)"))
   const trav = await ev("fetch('app://assetforge/..%2F..%2Fpackage.json').then(r => r.status).catch(() => 'blocked')")
   check('app:// path traversal refused', trav === 403 || trav === 404 || trav === 'blocked', String(trav))

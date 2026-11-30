@@ -318,6 +318,45 @@ ipcMain.handle('af:open-python-download', async (event) => {
   return true
 })
 
+// ----------------------------------------------------------------------------------------------- auto-update
+// Packaged builds check GitHub Releases (build.publish in package.json), download in the background and
+// install on quit, or immediately when the user clicks "Restart and update". Dev runs report 'disabled'.
+const update = { status: 'disabled', version: null, percent: 0, error: null, checkedAt: null }
+let updater = null
+function initUpdater() {
+  if (!app.isPackaged || process.env.ASSETFORGE_NO_UPDATE === '1') return
+  try { updater = require('electron-updater').autoUpdater } catch (e) { update.error = String(e); return }
+  updater.autoDownload = true
+  updater.autoInstallOnAppQuit = true
+  updater.logger = { info: (m) => engineLog.push(`[update] ${m}`), warn: (m) => engineLog.push(`[update] ${m}`), error: (m) => engineLog.push(`[update] ${m}`), debug: () => {} }
+  update.status = 'idle'
+  updater.on('checking-for-update', () => Object.assign(update, { status: 'checking', error: null }))
+  updater.on('update-available', (i) => Object.assign(update, { status: 'downloading', version: i.version, percent: 0 }))
+  updater.on('update-not-available', () => Object.assign(update, { status: 'none', checkedAt: Date.now() }))
+  updater.on('download-progress', (p) => { update.percent = Math.round(p.percent || 0) })
+  updater.on('update-downloaded', (i) => Object.assign(update, { status: 'ready', version: i.version, percent: 100, checkedAt: Date.now() }))
+  updater.on('error', (e) => /No published versions/i.test(String(e?.message || e))
+    ? Object.assign(update, { status: 'none', error: null, checkedAt: Date.now() }) // no release published yet
+    : Object.assign(update, { status: 'error', error: String(e?.message || e).split('\n')[0].slice(0, 300), checkedAt: Date.now() }))
+  const check = () => { if (!['checking', 'downloading', 'ready'].includes(update.status)) updater.checkForUpdates().catch(() => {}) }
+  setTimeout(check, 10_000)
+  setInterval(check, 6 * 3600_000).unref()
+  return check
+}
+let checkUpdate = () => {}
+ipcMain.handle('af:update-status', (event) => (trusted(event) ? { ...update, current: app.getVersion() } : null))
+ipcMain.handle('af:update-check', async (event) => {
+  if (!trusted(event) || !updater) return false
+  checkUpdate()
+  return true
+})
+ipcMain.handle('af:update-install', async (event) => {
+  if (!trusted(event) || !updater || update.status !== 'ready') return false
+  stopEngine()
+  setImmediate(() => updater.quitAndInstall(false, true))
+  return true
+})
+
 // ----------------------------------------------------------------------------------------------- lifecycle
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus() } })
 
@@ -331,6 +370,7 @@ app.whenReady().then(async () => {
   const ready = checkRuntime()
   await createWindow()
   if (ready) bootEngine()
+  checkUpdate = initUpdater() || checkUpdate
 })
 
 app.on('window-all-closed', () => app.quit())

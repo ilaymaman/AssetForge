@@ -14,6 +14,13 @@ interface DesktopBridge {
   setupRuntime?: () => Promise<boolean>
   recheckRuntime?: () => Promise<RuntimeState | null>
   openPythonDownload?: () => Promise<boolean>
+  updateStatus?: () => Promise<UpdateState | null>
+  checkForUpdates?: () => Promise<boolean>
+  installUpdate?: () => Promise<boolean>
+}
+export interface UpdateState {
+  status: 'disabled' | 'idle' | 'checking' | 'downloading' | 'none' | 'ready' | 'error'
+  version: string | null; percent: number; error: string | null; checkedAt: number | null; current: string
 }
 export interface RuntimeState {
   phase: 'checking' | 'needs-python' | 'needs-setup' | 'installing' | 'starting' | 'ready' | 'crashed' | 'error'

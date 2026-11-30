@@ -66,7 +66,7 @@ User data lives in `%LOCALAPPDATA%\AssetForge`; set `ASSETFORGE_DATA` to change 
 - **Desktop:**
   - security: sandboxed renderer, CSP, per-launch token;
   - setup and recovery: first-run setup, crash watchdog, job recovery and retry;
-  - support: diagnostics and an installer.
+  - support: diagnostics, an installer and auto-update from GitHub Releases.
 
 ## Known limitations
 

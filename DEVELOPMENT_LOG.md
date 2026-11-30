@@ -113,3 +113,6 @@ Evidence:
 ## 2026-11-30 — Polish: asset tags and LODs
 - **Tag editor:** a Tags button on the asset toolbar adds and removes tags (normalised, at most 20, saved immediately). The Library search matches tags, and there's a tag filter.
 - **LODs:** every asset of at least 500 triangles gets `model_lod1.glb` (50%) and `model_lod2.glb` (25%). These are Blender Decimate copies with their materials and UVs, downloadable from **More**. On the stylized chest that gives 6,160 → 3,080 → 1,540 triangles, and LOD2 is visually near-identical in a test render.
+
+## 2026-11-30 — Auto-update
+- Added `electron-updater` with a GitHub publish target, IPC `af:update-status/check/install` (all `trusted()`), preload methods, Settings → Updates panel and an app-wide "update ready" toast. "No published versions" is shown as up to date. Smoke 15/15; packaged app reached GitHub and reported status correctly.

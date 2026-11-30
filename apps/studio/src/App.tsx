@@ -2,6 +2,7 @@ import { AnimatePresence, MotionConfig, motion } from 'motion/react'
 import { Suspense, lazy, useEffect, useState, type ComponentType } from 'react'
 import { MobileNav, NAV, Sidebar, TopBar } from './components/Shell'
 import { Toaster } from './components/ui'
+import { UpdateNotifier } from './components/Updates'
 import { EngineProvider } from './lib/engine'
 import { AppProvider, useApp, type PageId } from './lib/store'
 import { DashboardPage, LibraryPage, SettingsPage } from './pages/Pages'
@@ -82,6 +83,7 @@ function Layout() {
         </main>
       </div>
       <Toaster />
+      <UpdateNotifier />
       <RobloxApprovals />
       <SetupScreen />
     </div>

@@ -12,8 +12,9 @@
     "test": "node tests/smoke.mjs",
     "test:clean-install": "node tests/clean-install.mjs",
     "icon": "electron tools/make-icon.cjs",
-    "dist": "npm --prefix ../studio run build && cd ../../integrations/roblox-plugin && rojo build default.project.json -o build/AssetForge.rbxm && cd ../../apps/desktop && electron-builder --win nsis",
-    "pack": "npm --prefix ../studio run build && electron-builder --win dir"
+    "dist": "npm --prefix ../studio run build && cd ../../integrations/roblox-plugin && rojo build default.project.json -o build/AssetForge.rbxm && cd ../../apps/desktop && electron-builder --win nsis --publish never",
+    "pack": "npm --prefix ../studio run build && electron-builder --win dir",
+    "release": "npm --prefix ../studio run build && cd ../../integrations/roblox-plugin && rojo build default.project.json -o build/AssetForge.rbxm && cd ../../apps/desktop && electron-builder --win nsis --publish always"
   },
   "devDependencies": {
     "electron": "^45.5.0",
@@ -27,20 +28,49 @@
     "productName": "AssetForge AI",
     "copyright": "AssetForge AI",
     "electronDist": "node_modules/electron/dist",
-    "directories": { "output": "dist", "buildResources": "build" },
-    "files": ["main.cjs", "preload.cjs", "build/icon.png", "package.json"],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "build/icon.png",
+      "package.json"
+    ],
     "extraResources": [
-      { "from": "../studio/dist", "to": "studio" },
+      {
+        "from": "../studio/dist",
+        "to": "studio"
+      },
       {
         "from": "../../engine",
         "to": "engine",
-        "filter": ["**/*", "!.venv{,/**}", "!tests{,/**}", "!**/__pycache__{,/**}", "!.pytest_cache{,/**}", "!requirements-dev.txt", "!tools{,/**}"]
+        "filter": [
+          "**/*",
+          "!.venv{,/**}",
+          "!tests{,/**}",
+          "!**/__pycache__{,/**}",
+          "!.pytest_cache{,/**}",
+          "!requirements-dev.txt",
+          "!tools{,/**}"
+        ]
       },
-      { "from": "../../integrations/roblox-plugin/build", "to": "roblox-plugin" }
+      {
+        "from": "../../integrations/roblox-plugin/build",
+        "to": "roblox-plugin"
+      }
     ],
     "asar": true,
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "build/icon.png",
       "artifactName": "AssetForge-AI-Setup-${version}.${ext}"
     },
@@ -52,6 +82,18 @@
       "createStartMenuShortcut": true,
       "shortcutName": "AssetForge AI",
       "deleteAppDataOnUninstall": false
-    }
-  }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "ilaymaman",
+        "repo": "AssetForge",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "repository": "https://github.com/ilaymaman/AssetForge"
 }
