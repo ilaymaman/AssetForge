@@ -26,6 +26,19 @@ Plans are always validated against the toolkit registry, with validator-feedback
 - **Sign-in:** subscription CLIs use their own sign-in. AssetForge never reads, copies or stores CLI credentials. Errors that look like auth problems tell you which CLI to sign in to.
 - **Detection:** results (CLI version, Ollama reachability) are cached for 5 minutes and 15 seconds respectively, and warmed in the background when the engine starts. Endpoints answer in under 0.1 s.
 
+## Usage and billing (Settings → Billing)
+Every AI call is recorded in the `ai_usage` table (migration 9) with what the provider itself reports. Nothing is estimated from price tables.
+
+| Provider | Tokens | Cost | Shown as |
+|---|---|---|---|
+| Claude Code | `usage` from `--output-format json` | `total_cost_usd` | API-equivalent: your subscription is not charged per call |
+| Codex | `turn.completed` usage from `codex exec --json` | none | Subscription |
+| Antigravity / Gemini | `usage` / `stats` from their JSON output | none | Subscription |
+| OpenRouter | `usage` (requested with `usage.include`) | `usage.cost` | Billed |
+| Ollama | `prompt_eval_count` / `eval_count` | $0 | Free (local) |
+
+Failed calls are recorded too (no cost). Calls are attributed to the job that made them, so each generation shows its plan, review, repair and modify calls. Connection tests, style analysis and knowledge proposals appear under "Other AI usage".
+
 ## Not built yet
 - Image-generation providers for the Concept stage. The stage reports "skipped" and never shows a fake concept image.
 - A per-stage provider choice in the Studio. Agents can already override provider and model per role (Agents page), and workflows choose one per node.

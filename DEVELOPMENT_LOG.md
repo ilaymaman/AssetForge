@@ -116,3 +116,10 @@ Evidence:
 
 ## 2026-11-30 — Auto-update
 - Added `electron-updater` with a GitHub publish target, IPC `af:update-status/check/install` (all `trusted()`), preload methods, Settings → Updates panel and an app-wide "update ready" toast. "No published versions" is shown as up to date. Smoke 15/15; packaged app reached GitHub and reported status correctly.
+
+## 2026-11-30 — Billing tab
+- `billing.py` + migration 9 (`ai_usage`): every AI call goes through `AIPlanner._call`, which records provider-reported tokens and cost (failures included), attributed to the running job via a context variable. Codex now runs with `--json` to read token usage; OpenRouter requests `usage.include`; Claude Code usage/model are kept.
+- API: `/billing/summary`, `/billing/generations`, `/billing/other`, `/jobs/{id}/usage`, `/assets/{id}/usage`.
+- Studio: Settings → General / Billing tabs. Stacked daily chart by provider (validated categorical palette for the dark surface), per-provider small multiples on a shared scale, per-generation table with expandable calls, and AI usage on the asset's Report tab.
+- Fixed during verification: stacked bar segments used raw values as flex-grow, which under-fills when they sum below 1; weights are now normalised.
+- Tests: `tests/test_billing.py` (normalisation per provider, Codex JSON usage, failures recorded, per-day series, end-to-end job → asset usage).

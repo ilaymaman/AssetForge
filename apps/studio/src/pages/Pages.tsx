@@ -11,6 +11,7 @@ import { ProvidersPanel } from './ProvidersPanel'
 import { RobloxPanel } from '../components/Roblox'
 import { DiagnosticsPanel } from '../components/Diagnostics'
 import { UpdatesPanel } from '../components/Updates'
+import { BillingView } from './Billing'
 import { BatchDialog } from './BatchDialog'
 
 function PageHead({ title, subtitle, action }: { title: string; subtitle: string; action?: ReactNode }) {
@@ -209,6 +210,8 @@ export function SettingsPage() {
   const { status } = useEngine()
   const [path, setPath] = useState('')
   const [saving, setSaving] = useState(false)
+  const [tab, setTabState] = useState<'general' | 'billing'>(() => { try { return localStorage.getItem('af.settings.tab') === 'billing' ? 'billing' : 'general' } catch { return 'general' } })
+  const setTab = (t: 'general' | 'billing') => { setTabState(t); try { localStorage.setItem('af.settings.tab', t) } catch { /* private mode */ } }
 
   const saveBlender = async (value: string) => {
     setSaving(true)
@@ -227,6 +230,13 @@ export function SettingsPage() {
   return (
     <div className="space-y-4 p-4 md:p-6">
       <PageHead title="Settings" subtitle="UI preferences are saved on this device; engine settings in the engine database" />
+      <div role="tablist" aria-label="Settings sections" className="flex gap-1 border-b border-white/[0.08]">
+        {([['general', 'General'], ['billing', 'Billing']] as const).map(([id, label]) => (
+          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
+            className={`-mb-px border-b-2 px-4 py-2 text-[13.5px] font-medium transition-colors ${tab === id ? 'border-forge-500 text-ink-100' : 'border-transparent text-ink-400 hover:text-ink-200'}`}>{label}</button>
+        ))}
+      </div>
+      {tab === 'billing' ? <BillingView /> : (
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel className="p-4">
           <PanelHeader icon={<Cpu />} title="Blender" subtitle="Detected by the engine by running each executable" />
@@ -291,6 +301,7 @@ export function SettingsPage() {
           ))}
         </div>
       </div>
+      )}
     </div>
   )
 }

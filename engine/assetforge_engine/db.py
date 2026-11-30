@@ -137,6 +137,19 @@ MIGRATIONS: list[tuple[int, str]] = [
         );
         """,
     ),
+    (
+        9,
+        """
+        CREATE TABLE IF NOT EXISTS ai_usage (
+            id TEXT PRIMARY KEY, ts REAL NOT NULL, provider TEXT NOT NULL, model TEXT, purpose TEXT NOT NULL, agent TEXT,
+            job_id TEXT, ok INTEGER NOT NULL DEFAULT 1, duration_ms INTEGER NOT NULL DEFAULT 0,
+            input_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0, cached_tokens INTEGER NOT NULL DEFAULT 0,
+            cost_usd REAL, cost_kind TEXT NOT NULL, error TEXT
+        );
+        CREATE INDEX IF NOT EXISTS ai_usage_ts ON ai_usage(ts);
+        CREATE INDEX IF NOT EXISTS ai_usage_job ON ai_usage(job_id);
+        """,
+    ),
 ]
 
 

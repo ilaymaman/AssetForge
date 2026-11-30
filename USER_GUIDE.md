@@ -57,6 +57,16 @@ When you reject an asset, the Knowledge Manager may propose a guideline. A propo
 
 Obsidian sync is optional. Choose a vault folder and click Sync: notes are written to `AssetForge/`, and anything in `AssetForge/Inbox` is imported.
 
+## Billing (Settings → Billing)
+
+See what AI costs you, exactly as each provider reports it:
+- **Totals:** reported cost, what was actually billed (pay-per-use providers like OpenRouter), tokens and calls for 7, 30 or 90 days.
+- **All providers:** a daily chart stacked by provider, each in its own colour. Switch between Cost, Tokens and Calls; hover a day for details.
+- **Per provider:** a card for each provider with its own daily chart, models used, average per generation and how it bills.
+- **Per generation:** every job that used AI. Click one to see each call (plan, review, repair, modify) with tokens, time and cost. The asset's Report tab shows the same.
+
+Claude Code reports an *API-equivalent* cost: what the calls would cost on the API, not a charge to your subscription. Codex and Antigravity report tokens only. Offline (rule-based) generations cost nothing. Usage is recorded from this version on; older assets show no AI usage.
+
 ## Roblox (Settings → Roblox Studio)
 
 1. **Install plugin**, then restart Studio.

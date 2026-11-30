@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+import time
 from pathlib import Path
 from typing import Callable
 
@@ -224,6 +225,27 @@ class AIPlanner:
         self.max_attempts = int(self.agent.get("retry_limit") or max_attempts)
         self.timeout_s = timeout_s
         self.skills = skills  # None = built-in library
+        self.on_usage: Callable[..., None] | None = None  # set by the engine: records every call in the billing ledger
+
+    def _call(self, purpose: str, system: str, text: str, schema: dict, work: Path, cancel: threading.Event, images=None):
+        """provider.structured + a ledger entry (tokens/cost exactly as the provider reports them; failures too)."""
+        t0 = time.time()
+        try:
+            data, meta = self.provider.structured(system, text, schema, work, self.timeout_s, cancel, images=images)
+        except ProviderCanceled:
+            raise
+        except ProviderError as exc:
+            self._usage(purpose, {}, ok=False, error=str(exc), duration_ms=int((time.time() - t0) * 1000))
+            raise
+        self._usage(purpose, meta, duration_ms=int((time.time() - t0) * 1000))
+        return data, meta
+
+    def _usage(self, purpose: str, meta: dict, **kw) -> None:
+        if self.on_usage:
+            try:
+                self.on_usage(self.provider.id, purpose, meta, model=self.provider.config.model, agent=self.agent.get("id"), **kw)
+            except Exception:  # noqa: BLE001 — accounting must never break generation
+                pass
 
     def _require(self, permission: str, action: str) -> None:
         """Agents are data, and their permissions are enforced: a step runs only if the agent configured for it may do it."""
@@ -270,7 +292,7 @@ class AIPlanner:
             (work / f"ai_prompt_{attempt}.md").write_text(self._system(SYSTEM) + "\n\n" + text, encoding="utf-8")
             log("info", f"Asking {self.provider.name}{model} for a model plan (attempt {attempt}/{self.max_attempts}"
                         + (f", {len(imgs)} reference images" if imgs else "") + ")…")
-            data, meta = self.provider.structured(self._system(SYSTEM), text, plan_schema(strict), work, self.timeout_s, cancel, images=imgs or None)
+            data, meta = self._call("plan", self._system(SYSTEM), text, plan_schema(strict), work, cancel, images=imgs or None)
             (work / f"ai_plan_{attempt}.json").write_text(json.dumps(data, indent=1), encoding="utf-8")
             secs = (meta.get("duration_ms") or 0) / 1000
             log("info", f"Plan received in {secs:.1f} s: {len(data.get('parts') or [])} parts, {len(data.get('materials') or [])} materials")
@@ -313,7 +335,7 @@ class AIPlanner:
             text = build_prompt(base, style, target, skills_text, feedback, strict)
             (work / f"ai_{tag}_prompt_{attempt}.md").write_text(self._system(SYSTEM) + "\n\n" + text, encoding="utf-8")
             log("info", f"Asking {self.provider.name} to revise the plan ({mode}, attempt {attempt}/{self.max_attempts})…")
-            data, meta = self.provider.structured(self._system(SYSTEM), text, _revision_schema(strict), work, self.timeout_s, cancel)
+            data, meta = self._call(mode, self._system(SYSTEM), text, _revision_schema(strict), work, cancel)
             (work / f"ai_{tag}_plan_{attempt}.json").write_text(json.dumps(data, indent=1), encoding="utf-8")
             raw, decode_errors = normalize_output(data)
             try:
@@ -340,7 +362,7 @@ class AIPlanner:
         if not images:
             raise ProviderError("The style has no reference images to analyze.")
         text = f"Analyze these {len(images)} reference images ({', '.join(Path(i).name for i in images)}) and describe their shared style."
-        data, _ = self.provider.structured(self._system(STYLE_ANALYSIS_SYSTEM), text, style_analysis_schema(), work, self.timeout_s, cancel, images=images)
+        data, _ = self._call("style_analysis", self._system(STYLE_ANALYSIS_SYSTEM), text, style_analysis_schema(), work, cancel, images=images)
         data["palette"] = [c for c in data.get("palette") or [] if isinstance(c, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", c)][:8]
         return data
 
@@ -357,7 +379,7 @@ class AIPlanner:
                 f"Existing project guidelines: {'; '.join(existing) or 'none'}\n"
                 "Propose ONE concise, actionable guideline (max 2 sentences) for future assets in THIS project. "
                 "Set promote_to_global true only if it is a general modeling technique rather than this project's taste.")
-        data, _ = self.provider.structured(self._system("You are the Knowledge Manager agent. Return ONLY the JSON object."), text, schema, work, self.timeout_s, cancel)
+        data, _ = self._call("knowledge", self._system("You are the Knowledge Manager agent. Return ONLY the JSON object."), text, schema, work, cancel)
         return data
 
     # ------------------------------------------------------------------ visual review
@@ -376,7 +398,7 @@ class AIPlanner:
                 + f"\n# Renders attached\n{names}. The wireframe render (if present) shows topology only.\n" + (context or ""))
         (work / f"ai_{tag}_prompt.md").write_text(self._system(REVIEW_SYSTEM) + "\n\n" + text, encoding="utf-8")
         log("info", f"{self.provider.name} is inspecting {len(images)} renders…")
-        data, meta = self.provider.structured(self._system(REVIEW_SYSTEM), text, review_schema(), work, self.timeout_s, cancel, images=images)
+        data, meta = self._call("review", self._system(REVIEW_SYSTEM), text, review_schema(), work, cancel, images=images)
         (work / f"ai_{tag}.json").write_text(json.dumps(data, indent=1), encoding="utf-8")
         issues = [i for i in data.get("issues") or [] if isinstance(i, dict)]
         scores = {k: max(0.0, min(10.0, float((data.get("scores") or {}).get(k, 0) or 0))) for k in REVIEW_CRITERIA}

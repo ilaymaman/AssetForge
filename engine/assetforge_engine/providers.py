@@ -249,7 +249,9 @@ class ClaudeCodeProvider(Provider):
                 env = None
         if not isinstance(env, dict):
             raise ProviderError(f"Claude Code returned no result (exit {code}): {(err or out)[-300:]}")
-        meta = {k: env.get(k) for k in ("duration_ms", "num_turns", "total_cost_usd", "terminal_reason")}
+        meta = {k: env.get(k) for k in ("duration_ms", "num_turns", "total_cost_usd", "terminal_reason", "usage")}
+        if isinstance(env.get("modelUsage"), dict) and env["modelUsage"]:
+            meta["model"] = max(env["modelUsage"], key=lambda m: (env["modelUsage"][m] or {}).get("costUSD") or 0)
         if env.get("is_error"):
             raise ProviderError(self._auth_wrap(f"Claude Code: {env.get('result') or env.get('terminal_reason') or 'unknown error'}"))
         data = env.get("structured_output")
@@ -276,7 +278,7 @@ class CodexCliProvider(Provider):
         out_path = cwd / "codex_last_message.json"
         schema_path.write_text(json.dumps(schema), encoding="utf-8")
         out_path.unlink(missing_ok=True)
-        cmd = [exe, "exec", "--sandbox", "read-only", "--skip-git-repo-check", "--output-schema", str(schema_path), "-o", str(out_path)]
+        cmd = [exe, "exec", "--json", "--sandbox", "read-only", "--skip-git-repo-check", "--output-schema", str(schema_path), "-o", str(out_path)]
         if self.config.model:
             cmd += ["--model", self.config.model]
         for img in images or []:
@@ -289,7 +291,17 @@ class CodexCliProvider(Provider):
         data = extract_json(out_path.read_text(encoding="utf-8"))
         if not isinstance(data, dict):
             raise ProviderError("Codex CLI did not return a JSON object.")
-        return data, {"duration_ms": int((time.time() - t0) * 1000)}
+        usage: dict = {}
+        for line in out.splitlines():  # --json: JSONL events; turn.completed carries the token usage
+            try:
+                ev = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(ev, dict) and ev.get("type") == "turn.completed" and isinstance(ev.get("usage"), dict):
+                for k, v in ev["usage"].items():
+                    if isinstance(v, (int, float)):
+                        usage[k] = usage.get(k, 0) + v
+        return data, {"duration_ms": int((time.time() - t0) * 1000), "usage": usage or None, "model": self.config.model}
 
 
 # ============================================================================ Google Antigravity CLI (successor of Gemini CLI)
@@ -413,7 +425,7 @@ class OpenRouterProvider(Provider):
         body = {"model": self.config.model, "stream": False,
                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": _user_content(prompt, images)}],
                 "response_format": {"type": "json_schema", "json_schema": {"name": "model_plan", "strict": True, "schema": schema}},
-                "provider": {"require_parameters": True}}
+                "provider": {"require_parameters": True}, "usage": {"include": True}}
         t0 = time.time()
         res = http_json(f"{self.URL}/chat/completions", body, {"Authorization": f"Bearer {self.config.api_key}", "X-Title": "AssetForge AI"}, timeout, cancel)
         if res.get("error"):

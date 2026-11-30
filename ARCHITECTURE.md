@@ -54,7 +54,7 @@ AssetForge AI is a local-first desktop studio. Four processes cooperate. Each on
 
 `%LOCALAPPDATA%\AssetForge` (or `ASSETFORGE_DATA`) contains:
 
-- `assetforge.db`: assets, versions, jobs, logs, settings, projects, workflows, agents, knowledge and Roblox tables.
+- `assetforge.db`: assets, versions, jobs, logs, settings, projects, workflows, agents, knowledge, Roblox and AI usage (billing) tables.
 - `assets/<id>/v<n>/`: model files, textures, renders, report.json.
 - `jobs/<id>/`: scratch space for running jobs.
 - `exports/`: outputs of workflow export nodes.

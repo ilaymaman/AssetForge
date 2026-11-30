@@ -1,8 +1,9 @@
 import { motion } from 'motion/react'
-import { AlertTriangle, ArrowRightLeft, Check, History, RotateCcw, ShieldCheck, Sparkles, X } from 'lucide-react'
+import { AlertTriangle, ArrowRightLeft, Check, CircleDollarSign, History, RotateCcw, ShieldCheck, Sparkles, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from '../components/ui'
-import { EngineError, fileUrl, useAssetDetail, useEngine, type Asset, type AssetVersion } from '../lib/engine'
+import { num, providerColor, providerName, usd, type UsageEntry } from '../pages/Billing'
+import { api, EngineError, fileUrl, useAssetDetail, useEngine, type Asset, type AssetVersion } from '../lib/engine'
 
 const GROUP_LABEL: Record<string, string> = { topology: 'Topology', uvs: 'UVs', materials: 'Materials', target: 'Target ready' }
 const SEV: Record<string, string> = { high: 'bg-rose-500/15 text-rose-300 border-rose-400/30', medium: 'bg-forge-500/15 text-forge-300 border-forge-500/30', low: 'bg-white/[0.05] text-ink-300 border-white/10' }
@@ -51,6 +52,7 @@ export function ReviewTab({ asset }: { asset: Asset }) {
         ) : (
           <p className="rounded-lg border border-white/[0.06] p-3 text-[12px] text-ink-400">Not reviewed. Reviews run in Standard/High quality when an image-capable AI provider is ready.</p>
         )}
+        <AssetUsage assetId={asset.id} version={asset.current_version} />
       </div>
       <div>
         <p className="mb-2 flex items-center gap-1.5 text-[12px] font-medium text-ink-200"><ShieldCheck size={14} className="text-forge-400" /> Technical validation <span className="font-normal text-ink-500">· measured in Blender</span></p>
@@ -78,6 +80,36 @@ export function ReviewTab({ asset }: { asset: Asset }) {
           </div>
         )}
       </div>
+    </div>
+  )
+}
+
+/** AI usage for this asset across all its jobs (generation, modify, repair, review), as reported by the providers. */
+function AssetUsage({ assetId, version }: { assetId: string; version: number }) {
+  const [u, setU] = useState<{ entries: (UsageEntry & { job_kind?: string })[]; calls: number; cost_usd: number | null; input_tokens: number; output_tokens: number } | null>(null)
+  useEffect(() => { let alive = true; api<typeof u>(`/assets/${assetId}/usage`).then((r) => alive && setU(r)).catch(() => alive && setU(null)); return () => { alive = false } }, [assetId, version])
+  if (!u) return null
+  return (
+    <div className="mt-4">
+      <p className="mb-2 flex items-center gap-1.5 text-[12px] font-medium text-ink-200"><CircleDollarSign size={14} className="text-forge-400" /> AI usage <span className="font-normal text-ink-500">· as reported by the provider</span></p>
+      {u.calls === 0 ? (
+        <p className="rounded-lg border border-white/[0.06] p-3 text-[12px] text-ink-400">No AI calls for this asset (offline planner, or made before usage tracking): $0.00.</p>
+      ) : (
+        <div className="rounded-lg border border-white/[0.06] p-3">
+          <p className="text-[13px] text-ink-100"><span className="text-[18px] font-semibold tabular-nums">{usd(u.cost_usd)}</span> <span className="text-ink-400">· {u.calls} calls · {num(u.input_tokens + u.output_tokens)} tokens</span></p>
+          <div className="mt-2 space-y-1">
+            {u.entries.map((e) => (
+              <div key={e.id} className="flex items-center gap-2 text-[11.5px] text-ink-300">
+                <span className="size-2 shrink-0 rounded-[3px]" style={{ background: providerColor(e.provider) }} />
+                <span className="flex-1 truncate">{e.purpose}{e.job_kind && e.job_kind !== 'generate' ? ` (${e.job_kind})` : ''} · {providerName(e.provider)}{!e.ok ? ' · failed' : ''}</span>
+                <span className="tabular-nums text-ink-400">{num(e.input_tokens + e.output_tokens)} tok</span>
+                <span className="w-16 text-right tabular-nums text-ink-100">{usd(e.cost_usd)}</span>
+              </div>
+            ))}
+          </div>
+          <p className="mt-2 text-[10.5px] text-ink-500">Full breakdown in Settings → Billing.</p>
+        </div>
+      )}
     </div>
   )
 }

@@ -19,6 +19,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+from . import billing
 from . import __version__, blender, secrets_store
 from . import providers as prov_mod
 from .config import ALLOWED_ORIGINS, BLENDER_TIMEOUT_S, data_dir
@@ -236,7 +237,9 @@ def create_app(data: Path | None = None) -> FastAPI:
         prov = load_provider(pid)
         if agent.get("model"):
             prov.config.model = agent["model"]
-        return AIPlanner(prov, max_attempts=3, timeout_s=float(db.get_setting("ai_timeout_s", 300)), agent=agent, skills=skill_store.all())
+        planner = AIPlanner(prov, max_attempts=3, timeout_s=float(db.get_setting("ai_timeout_s", 300)), agent=agent, skills=skill_store.all())
+        planner.on_usage = lambda pid_, purpose, meta, **kw: billing.record(db, pid_, purpose, meta, **kw)
+        return planner
 
     from .agents import AgentError, AgentStore
     from .skill_store import SkillError, SkillStore
@@ -999,7 +1002,33 @@ def create_app(data: Path | None = None) -> FastAPI:
                                              schema, Path(tmp), 120, threading.Event())
             except (prov_mod.ProviderError, prov_mod.ProviderCanceled) as exc:
                 return {"ok": False, "error": str(exc), "seconds": round(time.time() - t0, 1)}
+        billing.record(db, provider_id, "connection_test", meta, model=prov.config.model, duration_ms=int((time.time() - t0) * 1000))
         return {"ok": bool(data.get("ok")), "seconds": round(time.time() - t0, 1), "meta": {k: v for k, v in meta.items() if k != "usage"}}
+
+    # ---------------------------------------------------------------- billing (AI usage ledger)
+    @app.get("/billing/summary")
+    def billing_summary(days: int = Query(30, ge=1, le=365)):
+        return billing.summary(db, days)
+
+    @app.get("/billing/generations")
+    def billing_generations(limit: int = Query(100, ge=1, le=500)):
+        return billing.generations(db, limit)
+
+    @app.get("/billing/other")
+    def billing_other(limit: int = Query(50, ge=1, le=500)):
+        return billing.other_usage(db, limit)
+
+    @app.get("/jobs/{job_id}/usage")
+    def job_usage(job_id: str):
+        if not jobs.get(job_id):
+            raise HTTPException(404, "Job not found")
+        return billing.for_job(db, job_id)
+
+    @app.get("/assets/{asset_id}/usage")
+    def asset_usage(asset_id: str):
+        if not db.one("SELECT id FROM assets WHERE id=?", (asset_id,)):
+            raise HTTPException(404, "Asset not found")
+        return billing.for_asset(db, asset_id)
 
     @app.get("/jobs")
     def list_jobs(limit: int = Query(50, ge=1, le=500)):

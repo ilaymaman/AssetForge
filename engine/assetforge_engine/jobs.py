@@ -9,6 +9,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable
 
+from . import billing
 from . import blender
 from .config import TOOLKIT_DIR
 from .db import Database
@@ -178,7 +179,8 @@ class JobManager:
                 job_id = self._queue.pop(0)
                 self._cancel[job_id] = threading.Event()
             try:
-                self._run(job_id)
+                with billing.scope(job_id=job_id):
+                    self._run(job_id)
             except _Stop:
                 pass
             except Exception as exc:  # noqa: BLE001 — never leave a job stuck in 'running'
