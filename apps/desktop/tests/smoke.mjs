@@ -1,6 +1,8 @@
 // Desktop security + startup smoke test. Launches the real Electron app on spare ports and checks it via DevTools.
 // Usage: node tests/smoke.mjs        (exits non-zero on any failure)
 import { spawn, execSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -13,7 +15,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const results = []
 const check = (name, ok, detail = '') => { results.push({ name, ok, detail }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ' — ' + detail : ''}`) }
 
-const proc = spawn(electron, ['.', `--remote-debugging-port=${DEBUG_PORT}`], { cwd: appDir, env: { ...process.env, ASSETFORGE_PORT: String(ENGINE_PORT) }, stdio: 'ignore' })
+const proc = spawn(electron, ['.', `--remote-debugging-port=${DEBUG_PORT}`], { cwd: appDir, env: { ...process.env, ASSETFORGE_PORT: String(ENGINE_PORT), ASSETFORGE_USER_DATA: fs.mkdtempSync(path.join(os.tmpdir(), 'af-smoke-')), ASSETFORGE_DATA: fs.mkdtempSync(path.join(os.tmpdir(), 'af-smoke-data-')) }, stdio: 'ignore' })
 let ws
 try {
   let page

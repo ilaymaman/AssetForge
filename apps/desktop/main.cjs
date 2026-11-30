@@ -10,6 +10,7 @@
 
 const { app, BrowserWindow, protocol, ipcMain, shell, session } = require('electron')
 const { spawn, spawnSync } = require('node:child_process')
+const net = require('node:net')
 const crypto = require('node:crypto')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -20,9 +21,11 @@ const REPO = path.resolve(__dirname, '..', '..')
 const RESOURCES = app.isPackaged ? process.resourcesPath : REPO
 const UI_DIR = app.isPackaged ? path.join(process.resourcesPath, 'studio') : path.join(REPO, 'apps', 'studio', 'dist')
 const ENGINE_DIR = path.join(RESOURCES, 'engine')
-const PORT = Number(process.env.ASSETFORGE_PORT || 8765)
-const ENGINE_URL = `http://127.0.0.1:${PORT}`
+const PREFERRED_PORT = Number(process.env.ASSETFORGE_PORT || 8765)
+let PORT = PREFERRED_PORT // may move to a free port at startup (see pickPort)
+let ENGINE_URL = `http://127.0.0.1:${PORT}`
 const TOKEN = crypto.randomBytes(32).toString('hex')
+const LAUNCH_ID = crypto.createHash('sha256').update(TOKEN).digest('hex').slice(0, 16)
 const APP_ORIGIN = 'app://assetforge'
 const DEV_URL = 'http://localhost:5173'
 
@@ -178,16 +181,42 @@ function waitForEngine(timeoutMs = 20000) {
   const end = Date.now() + timeoutMs
   return new Promise((resolve) => {
     const tick = () => {
-      const req = http.get(`${ENGINE_URL}/health`, (res) => { res.resume(); resolve(res.statusCode === 200) })
-      req.on('error', () => (Date.now() > end ? resolve(false) : setTimeout(tick, 300)))
+      const req = http.get(`${ENGINE_URL}/health`, (res) => {
+        let body = ''
+        res.on('data', (c) => { body += c })
+        res.on('end', () => {
+          let ours = false
+          try { ours = res.statusCode === 200 && JSON.parse(body).launch_id === LAUNCH_ID } catch { /* not ours */ }
+          if (ours) resolve(true)
+          else if (Date.now() > end || !engine) resolve(false)
+          else setTimeout(tick, 300)
+        })
+      })
+      req.on('error', () => (Date.now() > end || !engine ? resolve(false) : setTimeout(tick, 300)))
       req.setTimeout(1000, () => req.destroy())
     }
     tick()
   })
 }
 
+/** Port 8765 may be taken (a dev engine, another app): use the next free local port instead of fighting for it. */
+function portFree(port) {
+  return new Promise((resolve) => {
+    const srv = net.createServer()
+    srv.once('error', () => resolve(false))
+    srv.once('listening', () => srv.close(() => resolve(true)))
+    srv.listen(port, '127.0.0.1')
+  })
+}
+async function pickPort() {
+  for (let p = PREFERRED_PORT; p < PREFERRED_PORT + 40; p++) {
+    if (await portFree(p)) return p
+  }
+  return PREFERRED_PORT
+}
+
 // ----------------------------------------------------------------------------------------------- UI protocol + CSP
-const CSP = [
+const csp = () => [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'", // motion/tailwind runtime styles
@@ -213,7 +242,7 @@ function registerAppProtocol() {
     if (!file.startsWith(UI_DIR + path.sep)) return new Response('Forbidden', { status: 403 }) // path traversal guard
     try {
       const body = await fs.promises.readFile(file)
-      return new Response(body, { headers: { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'content-security-policy': CSP } })
+      return new Response(body, { headers: { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'content-security-policy': csp() } })
     } catch {
       return new Response('Not found', { status: 404 })
     }
@@ -296,6 +325,9 @@ app.whenReady().then(async () => {
   registerAppProtocol()
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false)) // no camera/mic/geolocation/etc.
   // The window opens immediately; first-run setup and engine start-up progress are shown inside the app.
+  PORT = await pickPort()
+  ENGINE_URL = `http://127.0.0.1:${PORT}`
+  if (PORT !== PREFERRED_PORT) engineLog.push(`Port ${PREFERRED_PORT} is in use; the engine runs on ${PORT} (Roblox plugin: set this URL in its Connection tab).`)
   const ready = checkRuntime()
   await createWindow()
   if (ready) bootEngine()

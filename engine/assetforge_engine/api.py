@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import hmac
 import json
 import re
@@ -277,9 +278,12 @@ def create_app(data: Path | None = None) -> FastAPI:
     roblox_api.register(app, db, roblox_bridge, hub.publish)
 
     # ---------------------------------------------------------------- system
+    # identifies *this* engine process to the desktop app without revealing the token (sha256 prefix)
+    launch_id = hashlib.sha256(token.encode()).hexdigest()[:16] if token else None
+
     @app.get("/health")
     def health():
-        return {"ok": True, "version": __version__, "schema": db.schema_version()}
+        return {"ok": True, "version": __version__, "schema": db.schema_version(), "launch_id": launch_id}
 
     @app.get("/system")
     def system(refresh: bool = False):

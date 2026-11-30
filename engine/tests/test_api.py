@@ -113,7 +113,11 @@ def test_fast_quality_skips_bake(client):
 def test_token_auth_when_configured(tmp_path, monkeypatch):
     monkeypatch.setenv("ASSETFORGE_TOKEN", "s3cret-token")
     with TestClient(create_app(tmp_path)) as c:
-        assert c.get("/health").status_code == 200  # liveness stays open
+        h = c.get("/health")
+        assert h.status_code == 200  # liveness stays open
+        import hashlib
+        # the desktop app recognises *its own* engine by this id (never the token itself)
+        assert h.json()["launch_id"] == hashlib.sha256(b"s3cret-token").hexdigest()[:16] and "s3cret" not in h.text
         assert c.get("/jobs").status_code == 401
         assert c.get("/jobs", headers={"X-AssetForge-Token": "wrong"}).status_code == 401
         assert c.get("/jobs", headers={"X-AssetForge-Token": "s3cret-token"}).status_code == 200

@@ -88,3 +88,17 @@ Evidence:
   - UI evidence: 12/12.
   - Acceptance: 17 PASS and 1 PARTIAL. Test 8 passes after the script fix. Test 13 passed with Antigravity: the triangle gate sent the asset to the repair branch, and the AI cut it from 6,192 to 1,876 triangles.
 - **Still open:** run the Roblox plugin inside Studio by hand (Test 11), and code-sign the installer.
+
+## 2026-11-30 — Fix: "Starting the engine…" overlay kept coming back (reported by the user)
+- **Cause:** another engine already held port 8765. Here it was the dev engine I had started for UI checks.
+  1. The desktop app's own engine couldn't bind the port and exited.
+  2. The health check got a 200 from the *other* engine, so the app showed "ready".
+  3. The watchdog then restarted the dead engine, which showed "starting" again.
+- **Fix:**
+  - The engine's `/health` now returns a `launch_id` (the first 16 hex characters of the SHA-256 of the per-launch token, never the token itself). The app accepts only its own engine.
+  - At startup the app picks the first free port from 8765 upwards, and the CSP and bridge follow that port.
+  - The smoke test and the new port-conflict test use isolated profiles, so they also run while the installed app is open.
+- **Tests:**
+  - New `tests/port-conflict.mjs`: 5/5, with an impostor server on the preferred port.
+  - Smoke: 15/15.
+  - Engine auth test: checks the launch id and that the token never leaks.
